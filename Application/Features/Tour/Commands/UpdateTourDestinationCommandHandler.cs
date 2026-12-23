@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Application.Common;
+using Application.Contracts;
 using Application.Contracts.Persistence;
 using Domain.DataModel;
 using Domain.Entities;
@@ -23,24 +24,26 @@ namespace Application.Features.Tour.Commands
         : IRequestHandler<UpdateTourDestinationCommand, ApiResponse<string>>
     {
         private readonly IDtpDbContext _context;
+        private readonly IUserContextService _userContextService;
 
-        public UpdateTourDestinationHandler(IDtpDbContext context)
+        public UpdateTourDestinationHandler(IDtpDbContext context, IUserContextService userContextService)
         {
             _context = context;
+            _userContextService = userContextService;
         }
 
         public async Task<ApiResponse<string>> Handle(
             UpdateTourDestinationCommand request,
             CancellationToken ct)
         {
+            if (await _context.DenyTourAccessAsync<string>(_userContextService, request.TourId, ct) is { } denied)
+                return denied;
+
             // 1) Load toàn bộ Destinations cũ
             var oldTds = await _context.TourDestinations
                 .Where(td => td.TourId == request.TourId)
                 .Include(td => td.DestinationActivities)
                 .ToListAsync(ct);
-
-            if (oldTds == null)
-                return ApiResponse<string>.Failure("Tour không tồn tại", 404);
 
             // 2) Xoá sạch ImageUrl liên quan
             var oldIds = oldTds.Select(td => td.Id).ToList();

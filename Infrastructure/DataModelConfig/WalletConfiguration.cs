@@ -8,12 +8,9 @@ public class WalletConfiguration : IEntityTypeConfiguration<Wallet>
 {
     public void Configure(EntityTypeBuilder<Wallet> builder)
     {
-        var adminUserId = "8e445865-a24d-4543-a6c6-9443d048cdb9";
-        var operatorUserId = "9e224968-33e4-4652-b7b7-8574d048cdb9";
-
         builder.HasData(
-            new Wallet(adminUserId, 1000) { Id = Guid.NewGuid() },
-            new Wallet(operatorUserId, 500) { Id = Guid.NewGuid() }
+            new Wallet(LegacySeedAccounts.AdminId, 1000) { Id = new Guid("14358248-735f-4505-b913-cf3aad11c468") },
+            new Wallet(LegacySeedAccounts.OperatorId, 500) { Id = new Guid("b5fd5b31-ff02-4258-bcd8-a953fa6d8670") }
         );
     }
 }

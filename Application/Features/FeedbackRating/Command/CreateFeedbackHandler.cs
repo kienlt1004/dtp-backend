@@ -1,6 +1,7 @@
 ﻿using Application.Common;
 using Application.Contracts;
 using Application.Contracts.Persistence;
+using Domain.Enum;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -51,6 +52,16 @@ namespace Application.Features.Feedback.Commands
                 .AnyAsync(u => u.Id == userId, cancellationToken);
             if (!userExists)
                 return ApiResponse<FeedbackResponse>.Failure("User not found", 404);
+
+            // Chỉ khách đã thanh toán lịch trình này mới được feedback
+            bool hasBooking = await _context.TourBookings
+                .AsNoTracking()
+                .AnyAsync(b => b.UserId == userId
+                               && b.TourScheduleId == request.TourScheduleId
+                               && (b.Status == BookingStatus.Paid || b.Status == BookingStatus.Completed),
+                    cancellationToken);
+            if (!hasBooking)
+                return ApiResponse<FeedbackResponse>.Failure("You have no paid booking for this tour schedule", 403);
 
             // 4. Kiểm tra xem user đã feedback cho tour schedule này chưa
             var existingFeedback = await _context.Feedbacks

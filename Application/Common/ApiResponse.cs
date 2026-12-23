@@ -1,3 +1,6 @@
+using Domain.Common;
+using Microsoft.Extensions.Logging;
+
 namespace Application.Common;
 
 public class ApiResponse<T>
@@ -22,4 +25,15 @@ public class ApiResponse<T>
 
     public static ApiResponse<T> Failure(string message, int statusCode = 400, List<string>? errors = null) =>
         new(false, message, default, statusCode, errors);
+
+    /// <summary>
+    /// Returns business messages to the client. Anything else is logged and replaced by a generic message.
+    /// </summary>
+    public static ApiResponse<T> FromException(Exception exception, ILogger logger, int statusCode = 400)
+    {
+        if (exception.IsBusinessError()) return Failure("An error occurred", statusCode, [exception.Message]);
+
+        logger.LogError(exception, "Unexpected error");
+        return Failure("An error occurred", statusCode, [ExceptionExtensions.GenericMessage]);
+    }
 }

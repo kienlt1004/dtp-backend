@@ -1,4 +1,5 @@
 using Application.Common;
+using Application.Contracts;
 using Application.Contracts.EventBus;
 using Application.Contracts.Persistence;
 using Application.Features.Wallet.Events;
@@ -20,15 +21,21 @@ namespace Application.Features.Tour.Commands
     {
         private readonly IDtpDbContext _context;
         private readonly IPublisher _publisher;
+        private readonly IUserContextService _userContextService;
         IEventBus eventBus;
-        public DeleteTourScheduleHandler(IDtpDbContext context, IPublisher publisher)
+        public DeleteTourScheduleHandler(IDtpDbContext context, IPublisher publisher,
+            IUserContextService userContextService)
         {
+            _userContextService = userContextService;
             _context = context;
             _publisher = publisher;
         }
 
         public async Task<ApiResponse<string>> Handle(DeleteTourSchedule request, CancellationToken cancellationToken)
         {
+            if (await _context.DenyTourAccessAsync<string>(_userContextService, request.TourId, cancellationToken) is { } denied)
+                return denied;
+
             var today = DateTime.Today;
 
             var schedules = await _context.TourSchedules

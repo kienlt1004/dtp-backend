@@ -1,4 +1,5 @@
 using Application.Common;
+using Application.Contracts;
 using Application.Contracts.Persistence;
 using Application.Features.Company.Mapping;
 using Domain.Entities;
@@ -14,8 +15,12 @@ public class GetCompanyQueryHandler : IRequestHandler<GetCompanyQuery, ApiRespon
     private readonly ICompanyRepository _companyRepository;
     private readonly UserManager<User> _userManager;
 
-    public GetCompanyQueryHandler(ICompanyRepository companyRepository, UserManager<User> userManager)
+    private readonly IUserContextService _userContextService;
+
+    public GetCompanyQueryHandler(ICompanyRepository companyRepository, UserManager<User> userManager,
+        IUserContextService userContextService)
     {
+        _userContextService = userContextService;
         _companyRepository = companyRepository;
         _userManager = userManager;
     }
@@ -28,6 +33,12 @@ public class GetCompanyQueryHandler : IRequestHandler<GetCompanyQuery, ApiRespon
         if (result == null)
         {
             return ApiResponse<CompanyDetailDto>.Failure("Company not found");
+        }
+
+        // The endpoint is public, but staff details are only for admins and members of the company
+        if (!_userContextService.CanAccessCompany(result.Id))
+        {
+            result.Staffs.Clear();
         }
 
         var staffRoles = new Dictionary<string, string>();

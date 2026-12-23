@@ -1,13 +1,16 @@
 using Application.Features.Basket.Commands;
 using Application.Features.Basket.Queries;
+using Domain.Constants;
 using Domain.Entities;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize(Policy = ApplicationConst.AuthenticatedUser)]
 public class BasketController(IMediator mediator) : BaseController
 {
     // GET: api/Basket

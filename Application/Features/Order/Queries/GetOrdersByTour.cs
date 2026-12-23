@@ -1,4 +1,5 @@
-﻿using Application.Contracts;
+﻿using Application.Common;
+using Application.Contracts;
 using Application.Contracts.Persistence;
 using Application.Features.Order.Dto;
 using Domain.Enum;
@@ -15,12 +16,9 @@ public class GetOrdersByTourHandler(
 {
     public Task<IQueryable<OrderByTourResponse>> Handle(GetOrdersByTour request, CancellationToken cancellationToken)
     {
-        var companyId = service.GetCompanyId()!;
+        var tour = context.Tours.FirstOrDefault(x => x.Id == request.Id);
 
-        var tour = context.Tours
-            .FirstOrDefault(x => x.CompanyId == companyId && x.Id == request.Id);
-
-        if (tour is not null)
+        if (tour is not null && service.CanAccessCompany(tour.CompanyId))
         {
             var tourSchedules = context.TourSchedules
                 .Where(x => x.TourId == request.Id).Select(x => x.Id);

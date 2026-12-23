@@ -1,53 +1,90 @@
-﻿using Application.Contracts;
+﻿using Application.Common;
+using Application.Contracts;
 using Application.Contracts.Authentication;
 using Application.Contracts.Cloudinary;
 using Application.Contracts.Persistence;
-using Domain.DataModel;
 using Domain.Entities;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Application.Features.Wallet.Commands;
 
-public record OtpUserConfig() : IRequest<string>;
+public record OtpUserConfig(string? CurrentOtp) : IRequest<ApiResponse<string>>;
 
 public class OtpUserConfigHandler(
     UserManager<User> manager,
     IAuthenticatorService service,
+    IOtpService otpService,
     IDtpDbContext context,
     IUserContextService userService,
-    ICloudinaryService cloudinaryService
-) : IRequestHandler<OtpUserConfig, string>
+    ICloudinaryService cloudinaryService,
+    ILogger<OtpUserConfigHandler> logger
+) : IRequestHandler<OtpUserConfig, ApiResponse<string>>
 {
-    public async Task<string> Handle(OtpUserConfig request, CancellationToken cancellationToken)
+    private static readonly TimeSpan ImageDeletionTimeout = TimeSpan.FromSeconds(10);
+
+    public async Task<ApiResponse<string>> Handle(OtpUserConfig request, CancellationToken cancellationToken)
     {
         var userId = userService.GetCurrentUserId()!;
-
-        var user = manager.FindByIdAsync(userId).GetAwaiter().GetResult();
+        var user = await manager.FindByIdAsync(userId);
 
         if (user is null)
         {
-            return null;
+            return ApiResponse<string>.Failure("User not found.", 401);
+        }
+
+        var isExposed = await otpService.IsKeyExposedAsync(userId);
+
+        // An exposed key proves nothing, so it is replaced without asking for its code
+        if (user.OtpKey is not null && !isExposed)
+        {
+            if (string.IsNullOrEmpty(request.CurrentOtp))
+            {
+                return ApiResponse<string>.Failure("OTP is already configured. Send the current OTP to replace it.");
+            }
+
+            var status = await otpService.VerifyAsync(user, request.CurrentOtp);
+            if (status == OtpStatus.TooManyAttempts)
+            {
+                return ApiResponse<string>.Failure("Too many OTP attempts. Please try again later.", 429);
+            }
+
+            if (status != OtpStatus.Valid)
+            {
+                return ApiResponse<string>.Failure("Invalid OTP.");
+            }
         }
 
         var key = service.GenerateSecretKey();
         user.OtpKey = key;
-        await manager.UpdateAsync(user);
+        var result = await manager.UpdateAsync(user);
+        if (!result.Succeeded)
+        {
+            return ApiResponse<string>.Failure("OTP could not be configured. Please try again.");
+        }
 
-        var qrByte = service.GenerateQrCode(key, user.Email);
-        var imageUrl = await cloudinaryService.UploadImageAsync(new MemoryStream(qrByte!), userId);
-        SaveQrUrl(imageUrl, userId, cancellationToken);
-        
-        return imageUrl;
+        if (isExposed) await RemoveExposedQrAsync(userId, cancellationToken);
+
+        var qrByte = service.GenerateQrCode(key, user.Email!);
+        return ApiResponse<string>.SuccessResult($"data:image/png;base64,{Convert.ToBase64String(qrByte)}");
     }
 
-    private void SaveQrUrl(string url, string userId,CancellationToken cancellationToken )
+    private async Task RemoveExposedQrAsync(string userId, CancellationToken cancellationToken)
     {
-        Guid.TryParse(userId, out Guid userGuidId);
-        
-        context.ImageUrls.Add(new ImageUrl(userGuidId, url));
+        var refId = Guid.Parse(userId);
+        var urls = await context.ImageUrls.Where(x => x.RefId == refId).ToListAsync(cancellationToken);
+        context.ImageUrls.RemoveRange(urls);
+        await context.SaveChangesAsync(cancellationToken);
 
-        context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await cloudinaryService.DeleteImageAsync($"Otp/{userId}").WaitAsync(ImageDeletionTimeout, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "The old OTP image of user {UserId} could not be deleted", userId);
+        }
     }
-    
 }

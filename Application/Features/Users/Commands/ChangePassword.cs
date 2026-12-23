@@ -1,6 +1,7 @@
 using System.Net;
 using Application.Common;
 using Application.Contracts;
+using Application.Contracts.Authentication;
 using Domain.Entities;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
@@ -13,7 +14,8 @@ public record ChangePasswordCommand(
 
 public class ChangePasswordCommandHandler(
     UserManager<User> userManager,
-    IUserContextService userContextService)
+    IUserContextService userContextService,
+    ISessionService sessionService)
     : IRequestHandler<ChangePasswordCommand, ApiResponse<bool>>
 {
     public async Task<ApiResponse<bool>> Handle(ChangePasswordCommand request, CancellationToken cancellationToken)
@@ -25,6 +27,8 @@ public class ChangePasswordCommandHandler(
             return ApiResponse<bool>.Failure("User not found");
 
         var result = await userManager.ChangePasswordAsync(user, request.OldPassword, request.NewPassword);
+
+        if (result.Succeeded) await sessionService.RevokeAllAsync(user.Id);
 
         return result.Succeeded
             ? ApiResponse<bool>.SuccessResult(true)

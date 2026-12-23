@@ -3,6 +3,7 @@ using Application.Contracts.Authentication;
 using Application.Dtos;
 using FluentValidation;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace Application.Features.Users.Commands;
 
@@ -18,7 +19,7 @@ public class LoginValidator : AbstractValidator<LoginCommand>
     }
 }
 
-public class LoginHandler(IAuthenticationService authenticationService)
+public class LoginHandler(IAuthenticationService authenticationService, ILogger<LoginHandler> logger)
     : IRequestHandler<LoginCommand, ApiResponse<AccessTokenResponse>>
 {
     public async Task<ApiResponse<AccessTokenResponse>> Handle(LoginCommand request,
@@ -41,7 +42,7 @@ public class LoginHandler(IAuthenticationService authenticationService)
         }
         catch (Exception ex)
         {
-            return ApiResponse<AccessTokenResponse>.Failure($"An error occurred", 400, [ex.Message]);
+            return ApiResponse<AccessTokenResponse>.FromException(ex, logger);
         }
     }
 }

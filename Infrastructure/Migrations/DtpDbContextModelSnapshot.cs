@@ -43,29 +43,16 @@ namespace Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("char(36)");
 
-                    b.Property<string>("SettingCharValue")
-                        .IsRequired()
-                        .HasColumnType("longtext");
-
                     b.Property<string>("SettingCode")
-                        .IsRequired()
-                        .HasColumnType("longtext");
-
-                    b.Property<string>("SettingDecimalValue")
-                        .IsRequired()
-                        .HasColumnType("longtext");
-
-                    b.Property<string>("SettingDoubleValue")
-                        .IsRequired()
-                        .HasColumnType("longtext");
-
-                    b.Property<string>("SettingIntegerValue")
                         .IsRequired()
                         .HasColumnType("longtext");
 
                     b.Property<string>("SettingKey")
                         .IsRequired()
                         .HasColumnType("longtext");
+
+                    b.Property<long>("SettingValue")
+                        .HasColumnType("bigint");
 
                     b.HasKey("Id");
 

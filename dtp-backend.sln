@@ -13,6 +13,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		compose.yaml = compose.yaml
 	EndProjectSection
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{330CA26B-1D09-4959-A0ED-5AAF5BBE3768}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Api.IntegrationTests", "tests\Api.IntegrationTests\Api.IntegrationTests.csproj", "{087CF7F5-4F48-46B2-AAAC-85A52354F15C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -35,5 +39,12 @@ Global
 		{0B8C774E-4A4E-42FB-ADDA-F8CA04024488}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0B8C774E-4A4E-42FB-ADDA-F8CA04024488}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0B8C774E-4A4E-42FB-ADDA-F8CA04024488}.Release|Any CPU.Build.0 = Release|Any CPU
+		{087CF7F5-4F48-46B2-AAAC-85A52354F15C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{087CF7F5-4F48-46B2-AAAC-85A52354F15C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{087CF7F5-4F48-46B2-AAAC-85A52354F15C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{087CF7F5-4F48-46B2-AAAC-85A52354F15C}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{087CF7F5-4F48-46B2-AAAC-85A52354F15C} = {330CA26B-1D09-4959-A0ED-5AAF5BBE3768}
 	EndGlobalSection
 EndGlobal

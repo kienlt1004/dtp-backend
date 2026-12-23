@@ -9,8 +9,6 @@ using Application.Contracts.Job;
 using Application.Contracts.Persistence;
 using Domain.Constants;
 using Domain.Entities;
-using FirebaseAdmin;
-using Google.Apis.Auth.OAuth2;
 using Hangfire;
 using Hangfire.Redis.StackExchange;
 using Infrastructure.Common.Settings;
@@ -75,6 +73,8 @@ public static class DependencyInjection
                 options.Password.RequireLowercase = true;
                 options.User.RequireUniqueEmail = true;
                 options.SignIn.RequireConfirmedEmail = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
             })
             .AddEntityFrameworkStores<DtpDbContext>()
             .AddDefaultTokenProviders();
@@ -88,6 +88,11 @@ public static class DependencyInjection
         services.AddScoped<ICompanyRepository, CompanyRepository>();
         services.AddScoped<IVoucherRepository, VoucherRepository>();
         services.AddScoped<JwtTokenService>();
+        services.AddScoped<SessionService>();
+        services.AddScoped<ISessionService>(sp => sp.GetRequiredService<SessionService>());
+        services.AddScoped<IEmailChangeService, EmailChangeService>();
+        services.AddScoped<IOtpService, OtpService>();
+        services.AddScoped<SeedAccountInitializer>();
         services.AddScoped<IDtpDbContext, DtpDbContext>();
         services.AddHttpContextAccessor();
         services.AddScoped<IUserContextService, UserContextService>();
@@ -131,14 +136,6 @@ public static class DependencyInjection
                 policy => policy.RequireRole(ApplicationRole.ADMIN, ApplicationRole.OPERATOR, ApplicationRole.MANAGER));
         });
 
-        services.AddCors(options =>
-        {
-            options.AddPolicy("all", corsPolicyBuilder => corsPolicyBuilder
-                .AllowAnyHeader()
-                .AllowAnyOrigin()
-                .AllowAnyMethod());
-        });
-        
         services.AddHangfire(config => config
             .UseSimpleAssemblyNameTypeSerializer()
             .UseRecommendedSerializerSettings()

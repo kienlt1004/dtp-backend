@@ -1,3 +1,4 @@
+using Api.Extensions;
 using Application.Dtos;
 using Application.Features.Company.Commands;
 using Application.Features.Company.Queries;
@@ -8,6 +9,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Query;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Api.Controllers;
 
@@ -32,6 +34,7 @@ public class CompanyController(IMediator mediator) : BaseController
     }
 
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.CompanyRegistration)]
     public async Task<IActionResult> Create([FromBody] CreateCompanyCommand command)
     {
         var response = await mediator.Send(command);
@@ -39,7 +42,7 @@ public class CompanyController(IMediator mediator) : BaseController
     }
 
     [HttpPut]
-    [Authorize(Policy = ApplicationConst.AuthenticatedUser)]
+    [Authorize(Policy = ApplicationConst.ManagementPermission)]
     public async Task<IActionResult> Update([FromBody] UpdateCompanyCommand command)
     {
         var response = await mediator.Send(command);
@@ -47,7 +50,7 @@ public class CompanyController(IMediator mediator) : BaseController
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = ApplicationConst.AuthenticatedUser)]
+    [Authorize(Policy = ApplicationConst.AdminPermission)]
     public async Task<IActionResult> Delete([FromRoute] Guid id)
     {
         var response = await mediator.Send(new DeleteCompanyCommand(id));

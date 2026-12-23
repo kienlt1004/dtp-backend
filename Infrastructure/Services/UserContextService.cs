@@ -42,6 +42,6 @@ public class UserContextService(IHttpContextAccessor httpContextAccessor) : IUse
     public Guid? GetCompanyId()
     {
         var companyId = httpContextAccessor.HttpContext?.User?.FindFirstValue("company_id");
-        return companyId != null ? Guid.Parse(companyId) : (Guid?)null;
+        return Guid.TryParse(companyId, out var id) && id != Guid.Empty ? id : null;
     }
 }

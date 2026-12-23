@@ -2,7 +2,9 @@
 using Application.Features.Rating.Commands;
 using Application.Features.Tour.Commands;
 using Application.Features.Tour.Queries;
+using Domain.Constants;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Query;
 using Microsoft.AspNetCore.OutputCaching;
@@ -35,6 +37,7 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
 
 
     [HttpPost]
+    [Authorize(Policy = ApplicationConst.HighLevelPermission)]
     public async Task<IActionResult> CreateTour([FromBody] CreateTourCommand command)
     {
         var response = await mediator.Send(command);
@@ -49,6 +52,7 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
     }
 
     [HttpPut("tourinfor/{id}")]
+    [Authorize(Policy = ApplicationConst.HighLevelPermission)]
     public async Task<IActionResult> PutTour(Guid id, [FromBody] UpdateTourInforCommand command)
     {
         var updatedCommand = command with { TourId = id };
@@ -58,6 +62,7 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
     }
 
     [HttpPut("tourdestination/{id}")]
+    [Authorize(Policy = ApplicationConst.HighLevelPermission)]
     public async Task<IActionResult> UpdateTourDestination(Guid id, [FromBody] UpdateTourDestinationCommand command)
     {
         var updatedCommand = command with { TourId = id };
@@ -66,6 +71,7 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
     }
 
     [HttpDelete("tourschedule/{id}")]
+    [Authorize(Policy = ApplicationConst.HighLevelPermission)]
     public async Task<IActionResult> DeleteTourSchedule(Guid id, [FromBody] DeleteTourSchedule command)
     {
         var updatedCommand = command with { TourId = id };
@@ -75,6 +81,7 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
     }
 
     [HttpPost("addschedule/{id}")]
+    [Authorize(Policy = ApplicationConst.HighLevelPermission)]
     public async Task<IActionResult> AddSchedule(Guid id, [FromBody] AddScheduleCommand command)
     {
         var updatedCommand = command with { TourId = id };
@@ -83,6 +90,7 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
     }
 
     [HttpPut("scheduleticket/{id}")]
+    [Authorize(Policy = ApplicationConst.HighLevelPermission)]
     public async Task<IActionResult> UpdateTicketSchedule(Guid id, [FromBody] UpdateTicketScheduleByTicketKindCommand command)
     {
         var updatedCommand = command with { TourId = id };
@@ -108,6 +116,7 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
         return HandleServiceResult(response);
     }
     [HttpPut("closetour/{id}")]
+    [Authorize(Policy = ApplicationConst.HighLevelPermission)]
     public async Task<IActionResult> CloseTour(Guid id, [FromBody] string remark)
     {    
         var response = await mediator.Send(new CloseTourCommand(id,remark));
@@ -120,18 +129,21 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
         return HandleServiceResult(response);
     }
     [HttpPost("feedback")]
+    [Authorize(Policy = ApplicationConst.AuthenticatedUser)]
     public async Task<IActionResult> CreateFeedback([FromBody] CreateFeedbackCommand command)
     {
         var response = await mediator.Send(command);
         return HandleServiceResult(response);
     }
     [HttpGet("feedback")]
+    [Authorize(Policy = ApplicationConst.HighLevelPermission)]
     public async Task<IActionResult> GetFeedbackByTourID()
     {
         var response = await mediator.Send(new GetListFeedbackQuery());
         return HandleServiceResult(response);
     }
     [HttpPost("rating")]
+    [Authorize(Policy = ApplicationConst.AuthenticatedUser)]
     public async Task<IActionResult> CreateRating([FromBody] CreateRatingCommand command)
     {
         var response = await mediator.Send(command);
@@ -144,12 +156,14 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
         return HandleServiceResult(response);
     }
     [HttpGet("operator/analys")]
+    [Authorize(Policy = ApplicationConst.HighLevelPermission)]
     public async Task<IActionResult> GetOperatorIncomeAnalysis()
     {
         var response = await mediator.Send(new GetOperatorIncomeAnalysisQuery());
         return HandleServiceResult(response);
     }
     [HttpGet("admin/analys")]
+    [Authorize(Policy = ApplicationConst.AdminPermission)]
     public async Task<IActionResult> GetAdminIncomeAnalysis()
     {
         var response = await mediator.Send(new GetAdminIncomeAnalysisQuery());

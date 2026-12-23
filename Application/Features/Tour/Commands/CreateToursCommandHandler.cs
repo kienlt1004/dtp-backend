@@ -64,23 +64,14 @@ namespace Application.Features.Tour.Commands
             _userContextService = userContextService;
         }
 
-        private async Task<string> GenerateTourCode(Guid? companyId, CancellationToken cancellationToken)
+        private async Task<string> GenerateTourCode(Domain.Entities.Company company, CancellationToken cancellationToken)
         {
-            if (!companyId.HasValue || companyId.Value == Guid.Empty)
-                throw new Exception("CompanyId is null or empty. Ensure the user has an associated company.");
-
-            var company = await _context.Companies
-                .AsNoTracking()
-                .FirstOrDefaultAsync(c => c.Id == companyId, cancellationToken);
-            if (company == null)
-                throw new Exception($"No company found with Id: {companyId}");
-
             string abbreviation = company.Name.Length >= 2
                 ? company.Name.Substring(company.Name.Length - 2).ToUpper()
                 : company.Name.ToUpper();
             string year = DateTime.Now.Year.ToString();
 
-            var count = await _context.Tours.CountAsync(t => t.CompanyId == companyId, cancellationToken);
+            var count = await _context.Tours.CountAsync(t => t.CompanyId == company.Id, cancellationToken);
             int sequenceNumber = count + 1;
             string sequenceStr = sequenceNumber.ToString("D4");
 
@@ -90,7 +81,16 @@ namespace Application.Features.Tour.Commands
         public async Task<ApiResponse<TourResponse>> Handle(CreateTourCommand request, CancellationToken cancellationToken)
         {
             var companyId = _userContextService.GetCompanyId();
-            string tourCode = await GenerateTourCode(companyId, cancellationToken);
+            if (companyId is null)
+                return ApiResponse<TourResponse>.Failure("Your account is not associated with a company", 403);
+
+            var company = await _context.Companies
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == companyId, cancellationToken);
+            if (company is null)
+                return ApiResponse<TourResponse>.Failure("Company not found", 404);
+
+            string tourCode = await GenerateTourCode(company, cancellationToken);
 
             // Tạo Tour mới và gán Code
             var tour = new Domain.Entities.Tour(request.Title, companyId, request.Categoryid, request.Description, tourCode, request.About, request.Include, request.Pickinfor);

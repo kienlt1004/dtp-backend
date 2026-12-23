@@ -17,7 +17,7 @@ public record RegistrationCommand(
     string PhoneNumber,
     string Password,
     string ConfirmUrl)
-    : IRequest<ApiResponse<bool>>;
+    : IConfirmUrlRequest;
 
 public class RegistrationValidator : AbstractValidator<RegistrationCommand>
 {
@@ -84,7 +84,7 @@ public class RegistrationHandler(
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Failure($"An error occurred", 400, [ex.Message]);
+            return ApiResponse<bool>.FromException(ex, logger);
         }
     }
 }

@@ -4,6 +4,7 @@ using Domain.Entities;
 using Domain.Enum;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,9 +28,12 @@ namespace Application.Features.Tour.Queries
     public class GetAdminIncomeAnalysisQueryHandler : IRequestHandler<GetAdminIncomeAnalysisQuery, ApiResponse<AdminIncomeAnalysisResponse>>
     {
         private readonly IDtpDbContext _context;
+        private readonly ILogger<GetAdminIncomeAnalysisQueryHandler> _logger;
 
-        public GetAdminIncomeAnalysisQueryHandler(IDtpDbContext context)
+        public GetAdminIncomeAnalysisQueryHandler(IDtpDbContext context,
+            ILogger<GetAdminIncomeAnalysisQueryHandler> logger)
         {
+            _logger = logger;
             _context = context;
         }
 
@@ -125,7 +129,7 @@ namespace Application.Features.Tour.Queries
             }
             catch (Exception ex)
             {
-                return ApiResponse<AdminIncomeAnalysisResponse>.Failure($"Error retrieving admin income analysis: {ex.Message}", 500);
+                return ApiResponse<AdminIncomeAnalysisResponse>.FromException(ex, _logger, 500);
             }
         }
     }

@@ -5,12 +5,15 @@ name: .NET
 
 on:
   push:
-    branches: [ "dev" ]
+    branches: [ "master", "dev" ]
   pull_request:
-    branches: [ "dev" ]
+    branches: [ "master", "dev" ]
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  test:
 
     runs-on: ubuntu-latest
 
@@ -21,11 +24,20 @@ jobs:
       with:
         dotnet-version: 8.0.x
     - name: Restore dependencies
-      run: dotnet restore
+      run: dotnet restore dtp-backend.sln
     - name: Build
-      run: dotnet build --no-restore
+      run: dotnet build dtp-backend.sln --no-restore
     - name: Test
-      run: dotnet test --no-build --verbosity normal
+      run: dotnet test dtp-backend.sln --no-build --verbosity normal
+
+  publish-image:
+
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
     - name: Create firebase-adminsdk.json from secret
       run: |
         echo "${{ secrets.FIREBASE_ADMIN_JSON }}" > Api/firebase-adminsdk.json

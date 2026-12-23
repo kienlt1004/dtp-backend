@@ -2,8 +2,10 @@ using Application.Common;
 using Application.Contracts.Authentication;
 using Application.Contracts.EventBus;
 using Application.Messaging;
+using Domain.Entities;
 using FluentValidation;
 using MediatR;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 
 namespace Application.Features.Users.Commands;
@@ -11,7 +13,7 @@ namespace Application.Features.Users.Commands;
 public record ForgetPasswordCommand(
     string Email,
     string ConfirmUrl)
-    : IRequest<ApiResponse<bool>>;
+    : IConfirmUrlRequest;
 
 public class ForgetPasswordValidator : AbstractValidator<ForgetPasswordCommand>
 {
@@ -26,6 +28,7 @@ public class ForgetPasswordValidator : AbstractValidator<ForgetPasswordCommand>
 
 public class ForgetPasswordHandler(
     IAuthenticationService authenticationService,
+    UserManager<User> userManager,
     IEventBus eventBus,
     ILogger<ForgetPasswordHandler> logger)
     : IRequestHandler<ForgetPasswordCommand, ApiResponse<bool>>
@@ -40,22 +43,27 @@ public class ForgetPasswordHandler(
             return ApiResponse<bool>.Failure("Validation failed", 400, errors);
         }
 
+        // The answer is the same in every case, so it cannot be used to find out who has an account
         try
         {
+            var user = await userManager.FindByEmailAsync(request.Email);
+            if (user is not { IsActive: true, Email: not null }) return ApiResponse<bool>.SuccessResult(true);
+
             await eventBus.PublishAsync(
                 new PasswordForget(
-                    request.Email,
-                    await authenticationService.GenerateConfirmUrl(request.Email, request.ConfirmUrl)
+                    user.Email,
+                    await authenticationService.GenerateConfirmUrl(user.Email, request.ConfirmUrl)
                 ),
                 cancellationToken
             );
 
-            logger.LogInformation("Reset Password Gmail already send to {Email}", request.Email);
-            return ApiResponse<bool>.SuccessResult(true);
+            logger.LogInformation("Published the password reset email for user {UserId}", user.Id);
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Failure($"An error occurred", 400, [ex.Message]);
+            logger.LogError(ex, "The password reset email could not be sent");
         }
+
+        return ApiResponse<bool>.SuccessResult(true);
     }
 }

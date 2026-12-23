@@ -39,25 +39,14 @@ public class CloudinaryService : ICloudinaryService
         return uploadedUrls;
     }
 
-    public Task<string> UploadImageAsync(Stream image, string fileName)
-    {
-        var uploadParams = new ImageUploadParams
-        {
-            File = new FileDescription(fileName, image),
-            PublicId = Path.GetFileNameWithoutExtension(fileName),
-            Folder = ImageType.Otp.ToString(),
-        };
-        return UploadAsync(uploadParams, ResourceType.Image.ToString());
-    }
-
     private async Task ProcessUpload(FileUploadDto file, Stream stream, List<string> uploadedUrls)
     {
         if (file.ResourceType == ResourceType.Image)
         {
             var uploadParams = new ImageUploadParams
             {
-                File = new FileDescription(file.File.FileName, stream),
-                PublicId = Path.GetFileNameWithoutExtension(file.File.FileName),
+                File = new FileDescription(file.FileName, stream),
+                PublicId = Path.GetFileNameWithoutExtension(file.FileName),
                 Folder = file.Type.ToString(),
             };
             var result = await UploadAsync(uploadParams, ResourceType.Image.ToString());
@@ -67,8 +56,8 @@ public class CloudinaryService : ICloudinaryService
         {
             var uploadParams = new VideoUploadParams
             {
-                File = new FileDescription(file.File.FileName, stream),
-                PublicId = Path.GetFileNameWithoutExtension(file.File.FileName),
+                File = new FileDescription(file.FileName, stream),
+                PublicId = Path.GetFileNameWithoutExtension(file.FileName),
                 Folder = file.Type.ToString(),
             };
             var result = await UploadAsync(uploadParams, ResourceType.Video.ToString());

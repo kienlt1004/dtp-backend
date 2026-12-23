@@ -1,21 +1,40 @@
 using Application.Contracts;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Infrastructure.Contexts;
-//
-// public class AppDbContextFactory : IDesignTimeDbContextFactory<DtpDbContext>
-// {
-//     public DtpDbContext CreateDbContext(string[] args)
-//     {
-//         var optionsBuilder = new DbContextOptionsBuilder<DtpDbContext>();
-//         optionsBuilder.UseMySQL("Server=MYSQL1001.site4now.net;Database=db_ab3495_dtp;Uid=ab3495_dtp;Pwd=dtpct123;");
-//
-//         var dummyUserContext = new DummyUserContextService();
-//
-//         return new DtpDbContext(optionsBuilder.Options, dummyUserContext, new AuditableEntityInterceptor(dummyUserContext));
-//     }
-// }
+
+/// <summary>
+/// Used by the EF Core tools so migrations can be created without running the API or any real configuration.
+/// Commands that need a database read the connection string from the environment variable below,
+/// or take it from the <c>--connection</c> option.
+/// </summary>
+public class AppDbContextFactory : IDesignTimeDbContextFactory<DtpDbContext>
+{
+    private const string ConnectionStringVariable = "Environment__ConnectionStrings__DefaultConnection";
+    private const string PlaceholderConnectionString = "Server=localhost;Database=dtp_design_time;";
+
+    public DtpDbContext CreateDbContext(string[] args)
+    {
+        var connectionString = Environment.GetEnvironmentVariable(ConnectionStringVariable);
+        return CreateDbContext(string.IsNullOrWhiteSpace(connectionString)
+            ? PlaceholderConnectionString
+            : connectionString);
+    }
+
+    public static DtpDbContext CreateDbContext(string connectionString)
+    {
+        var options = new DbContextOptionsBuilder<DtpDbContext>()
+            .UseMySQL(connectionString)
+            .Options;
+        var userContext = new DummyUserContextService();
+        var mediator = new Mediator(new ServiceCollection().BuildServiceProvider());
+
+        return new DtpDbContext(options, mediator, userContext, new AuditableEntityInterceptor(userContext));
+    }
+}
 
 public class DummyUserContextService : IUserContextService
 {

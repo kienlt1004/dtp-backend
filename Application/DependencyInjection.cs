@@ -1,4 +1,6 @@
 ﻿using System.Reflection;
+using System.Security.Authentication;
+using Application.Common;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,9 +11,19 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplicationServices(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddMediatR(cfg => { cfg.RegisterServicesFromAssembly(Assembly.GetExecutingAssembly()); });
+        services.AddMediatR(cfg =>
+        {
+            cfg.RegisterServicesFromAssembly(Assembly.GetExecutingAssembly());
+            cfg.AddOpenBehavior(typeof(ConfirmUrlBehavior<,>));
+        });
         
         var mqConnection = configuration.GetSection("Environment:RabbitMQ");
+        var mqHost = mqConnection["Host"] ?? string.Empty;
+        var mqUseSsl = mqConnection.GetValue<bool?>("UseSsl") ?? false;
+        var mqPort = mqConnection.GetValue<ushort?>("Port") ?? (ushort)(mqUseSsl ? 5671 : 5672);
+        var mqVirtualHost = ValueOrDefault(mqConnection["VirtualHost"], "/");
+        var mqUsername = ValueOrDefault(mqConnection["Username"], "guest");
+        var mqPassword = ValueOrDefault(mqConnection["Password"], "guest");
 
         services.AddMassTransit(config =>
         {
@@ -19,16 +31,19 @@ public static class DependencyInjection
 
             config.UsingRabbitMq((ctx, cfg) =>
             {
-                // cfg.Host(mqConnection["Host"], mqConnection["VirtualHost"], h =>
-                // {
-                //     h.Username(mqConnection["Username"]);
-                //     h.Password(mqConnection["Password"]);
-                // });
-                
-                cfg.Host("160.187.229.170", h =>
+                cfg.Host(mqHost, mqPort, mqVirtualHost, h =>
                 {
-                    h.Username("will-e");
-                    h.Password("wille");
+                    h.Username(mqUsername);
+                    h.Password(mqPassword);
+
+                    if (mqUseSsl)
+                    {
+                        h.UseSsl(ssl =>
+                        {
+                            ssl.ServerName = mqHost;
+                            ssl.Protocol = SslProtocols.Tls12;
+                        });
+                    }
                 });
 
                 cfg.ConfigureEndpoints(ctx);
@@ -37,4 +52,7 @@ public static class DependencyInjection
         
         return services;
     }
+
+    private static string ValueOrDefault(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value;
 }

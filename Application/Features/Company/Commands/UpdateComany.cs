@@ -1,8 +1,9 @@
-using System.Net;
 using Application.Common;
+using Application.Contracts;
 using Application.Contracts.Persistence;
 using FluentValidation;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace Application.Features.Company.Commands;
 
@@ -11,7 +12,7 @@ public record UpdateCompanyCommand(Guid Id, string Name, string Email, string Ph
 
 public class UpdateCompanyValidator : AbstractValidator<UpdateCompanyCommand>
 {
-    public UpdateCompanyValidator(ICompanyRepository companyRepository)
+    public UpdateCompanyValidator(ICompanyRepository companyRepository, bool isAdmin)
     {
         var repository = companyRepository;
         
@@ -23,7 +24,8 @@ public class UpdateCompanyValidator : AbstractValidator<UpdateCompanyCommand>
         
         RuleFor(x => x.CommissionRate)
             .NotEmpty().WithMessage("Commission Rate is required.")
-            .InclusiveBetween(0, 100).WithMessage("Commission Rate must be between 0 and 100.");
+            .InclusiveBetween(0, 100).WithMessage("Commission Rate must be between 0 and 100.")
+            .When(_ => isAdmin);
         
         RuleFor(x => x.Address)
             .NotEmpty().WithMessage("Address is required.")
@@ -45,12 +47,19 @@ public class UpdateCompanyValidator : AbstractValidator<UpdateCompanyCommand>
     }
 }
 
-public class UpdateCompanyCommandHandler(ICompanyRepository companyRepository)
+public class UpdateCompanyCommandHandler(ICompanyRepository companyRepository, IUserContextService userContext,
+    ILogger<UpdateCompanyCommandHandler> logger)
     : IRequestHandler<UpdateCompanyCommand, ApiResponse<bool>>
 {
     public async Task<ApiResponse<bool>> Handle(UpdateCompanyCommand request, CancellationToken cancellationToken)
     {
-        var validator = new UpdateCompanyValidator(companyRepository);
+        var isAdmin = userContext.IsAdminRole();
+        if (!isAdmin && !(userContext.IsOperatorRole() && userContext.CanAccessCompany(request.Id)))
+        {
+            return ApiResponse<bool>.Failure(CompanyAccess.ForbiddenMessage, 403);
+        }
+
+        var validator = new UpdateCompanyValidator(companyRepository, isAdmin);
         var validationResult = await validator.ValidateAsync(request, cancellationToken);
 
         if (!validationResult.IsValid)
@@ -68,13 +77,14 @@ public class UpdateCompanyCommandHandler(ICompanyRepository companyRepository)
 
         try
         {
-            company.UpdateDetails(request.Name, request.Email, request.Phone, request.TaxCode, request.CommissionRate);
+            company.UpdateDetails(request.Name, request.Email, request.Phone, request.TaxCode,
+                isAdmin ? request.CommissionRate : company.CommissionRate);
             await companyRepository.UpsertCompanyAsync(company);
             return ApiResponse<bool>.SuccessResult(true, "Company updated successfully");
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Failure($"An error occurred", (int)HttpStatusCode.BadRequest, new List<string> { ex.Message });
+            return ApiResponse<bool>.FromException(ex, logger);
         }
     }
 }

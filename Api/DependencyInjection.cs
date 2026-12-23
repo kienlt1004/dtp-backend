@@ -1,5 +1,6 @@
 using Api.Extensions;
 using Api.Filters;
+using Api.Media;
 using Api.OutputCachingPolicy;
 using Application.Dtos;
 using Application.Features.Company.Queries;
@@ -37,6 +38,8 @@ public static class DependencyInjection
             configuration["Environment:PayOs:ChecksumKey"] ?? throw new Exception("Cannot find environment"));
         services.AddSingleton(payOs);
         services.AddScoped<OtpAuthorizeFilter>();
+        services.Configure<MediaOptions>(configuration.GetSection(MediaOptions.SectionKey));
+        services.AddConfiguredRateLimiting(configuration);
         
         services.AddSwaggerGen(c =>
         {

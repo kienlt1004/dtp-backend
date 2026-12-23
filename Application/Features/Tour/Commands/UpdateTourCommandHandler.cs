@@ -1,4 +1,5 @@
 ﻿using Application.Common;
+using Application.Contracts;
 using Application.Contracts.Persistence;
 using Application.Dtos;
 using Domain.DataModel;
@@ -23,14 +24,19 @@ namespace Application.Features.Tour.Commands
     public class UpdateTourInforHandler : IRequestHandler<UpdateTourInforCommand, ApiResponse<TourResponse>>
     {
         private readonly IDtpDbContext _context;
+        private readonly IUserContextService _userContextService;
 
-        public UpdateTourInforHandler(IDtpDbContext context)
+        public UpdateTourInforHandler(IDtpDbContext context, IUserContextService userContextService)
         {
             _context = context;
+            _userContextService = userContextService;
         }
         public async Task<ApiResponse<TourResponse>> Handle(UpdateTourInforCommand request,
             CancellationToken cancellationToken)
         {
+            if (await _context.DenyTourAccessAsync<TourResponse>(_userContextService, request.TourId, cancellationToken) is { } denied)
+                return denied;
+
             // Tìm Tour theo TourId
             var tour = await _context.Tours.FirstOrDefaultAsync(t => t.Id == request.TourId, cancellationToken);
             

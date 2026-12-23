@@ -4,6 +4,7 @@ using Application.Contracts.Persistence;
 using Domain.Enum;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 
 namespace Application.Features.Tour.Queries
@@ -46,8 +47,12 @@ namespace Application.Features.Tour.Queries
         private readonly IDtpDbContext _context;
         private readonly IUserContextService _userContextService;
 
-        public GetOperatorIncomeAnalysisQueryHandler(IDtpDbContext context, IUserContextService userContextService)
+        private readonly ILogger<GetOperatorIncomeAnalysisQueryHandler> _logger;
+
+        public GetOperatorIncomeAnalysisQueryHandler(IDtpDbContext context, IUserContextService userContextService,
+            ILogger<GetOperatorIncomeAnalysisQueryHandler> logger)
         {
+            _logger = logger;
             _context = context;
             _userContextService = userContextService;
         }
@@ -157,7 +162,7 @@ namespace Application.Features.Tour.Queries
             }
             catch (Exception ex)
             {
-                return ApiResponse<OperatorIncomeAnalysisResponse>.Failure($"Error retrieving operator income analysis: {ex.Message}", 500);
+                return ApiResponse<OperatorIncomeAnalysisResponse>.FromException(ex, _logger, 500);
             }
         }
     }

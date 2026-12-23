@@ -1,9 +1,11 @@
 using Application.Contracts;
 using Application.Contracts.Persistence;
 using Application.Extensions;
+using Domain.Common;
 using Domain.Constants;
 using Domain.Entities;
 using Infrastructure.Contexts;
+using Infrastructure.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,6 +34,8 @@ public class UserRepository(
         if (userContextService.IsAdminRole()) return await query.ToListAsync();
         
         var currentCompanyId = userContextService.GetCompanyId();
+        if (currentCompanyId is null) return [];
+
         var users = await query.ToListAsync();
         return users.Where(user => user.CompanyId == currentCompanyId &&
                                    userManager.IsInRoleAsync(user, ApplicationRole.MANAGER).Result);
@@ -49,6 +53,18 @@ public class UserRepository(
     {
         var user = await userManager.FindByIdAsync(userId);
         return (await userManager.GetRolesAsync(user)).FirstOrDefault();
+    }
+
+    public async Task<bool> IsLastActiveAdminAsync(string userId)
+    {
+        var activeAdmins = (await userManager.GetUsersInRoleAsync(ApplicationRole.ADMIN)).Where(x => x.IsActive).ToList();
+        return activeAdmins.Count == 1 && activeAdmins[0].Id == userId;
+    }
+
+    public async Task<bool> IsEmailTakenAsync(string email, string exceptUserId)
+    {
+        var normalizedEmail = userManager.NormalizeEmail(email);
+        return await dtpDbContext.Users.AnyAsync(x => x.NormalizedEmail == normalizedEmail && x.Id != exceptUserId);
     }
 
     public async Task<User> GetAdmin()
@@ -81,42 +97,38 @@ public class UserRepository(
         return user!;
     }
 
-    public async Task<bool> CreateUserAsync(User user, string role, Guid companyId)
+    public async Task<string> CreateUserAsync(User user, string role, Guid companyId)
     {
         if (companyId != Guid.Empty)
         {
             user.AssignCompany(companyId);
         }
 
-        var result = await userManager.CreateAsync(user, $"{user.UserName}{ApplicationConst.DefaultPassword}");
+        var initialPassword = InitialPassword.Generate();
+        var result = await userManager.CreateAsync(user, initialPassword);
         if (!result.Succeeded)
         {
             var errors = string.Join("; ", result.Errors.Select(e => e.Description));
-            throw new InvalidOperationException($"User creation failed: {errors}");
+            throw new BusinessException($"User creation failed: {errors}");
         }
 
         await AssignRole(user, role);
-        return true;
+        return initialPassword;
     }
 
-    public async Task<bool> UpdateProfileAsync(User user, string role)
+    public async Task<bool> UpdateProfileAsync(User user, string? newRole)
     {
         var result = await userManager.UpdateAsync(user);
         if (!result.Succeeded)
         {
             var errors = string.Join("; ", result.Errors.Select(e => e.Description));
-            throw new InvalidOperationException($"User creation failed: {errors}");
+            throw new BusinessException($"Profile update failed: {errors}");
         }
 
-        if (string.IsNullOrEmpty(role))
+        if (!string.IsNullOrEmpty(newRole))
         {
-            var currentRoles = await userManager.GetRolesAsync(user);
-            if (currentRoles.Contains(role))
-            {
-                await userManager.RemoveFromRoleAsync(user, role);
-            }
-
-            await AssignRole(user, role);
+            await userManager.RemoveFromRolesAsync(user, await userManager.GetRolesAsync(user));
+            await AssignRole(user, newRole);
         }
 
         return true;
