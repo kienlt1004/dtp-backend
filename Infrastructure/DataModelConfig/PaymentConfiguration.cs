@@ -26,5 +26,6 @@ public class PaymentReceiptConfiguration : IEntityTypeConfiguration<PaymentRecei
         builder.Property(x => x.Reference).HasMaxLength(ReferenceLength);
         builder.HasIndex(x => new { x.OrderCode, x.Reference }).IsUnique();
         builder.HasOne<TourBooking>().WithMany().HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<DepositRequest>().WithMany().HasForeignKey(x => x.DepositRequestId).OnDelete(DeleteBehavior.Restrict);
     }
 }

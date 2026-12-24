@@ -33,6 +33,23 @@ public class WalletLedger(
         return transactionCode;
     }
 
+    /// <summary>The customer pays an order with the balance, and the money goes to the pool of the platform.</summary>
+    /// <returns>The code of the transaction in the wallet of the customer.</returns>
+    public async Task<string> PayInAppAsync(string userId, decimal amount, string description,
+        CancellationToken cancellationToken)
+    {
+        var poolId = await userRepository.GetPoolWalletIdAsync();
+        var walletId = await GetWalletIdAsync(userId, cancellationToken);
+        var wallets = await unitOfWork.LockWalletsAsync([poolId, walletId], cancellationToken);
+
+        var transactionCode = wallets[walletId].PayInApp(wallets[poolId], amount, description);
+        await context.SaveChangesAsync(cancellationToken);
+        return transactionCode;
+    }
+
+    /// <summary>Makes everyone else who needs the wallet of the user wait until the end of the transaction.</summary>
+    public Task HoldAsync(string userId, CancellationToken cancellationToken) => LockAsync(userId, cancellationToken);
+
     /// <summary>Money that came from outside and belongs to the user.</summary>
     public async Task<string> DepositAsync(string userId, decimal amount, string description,
         CancellationToken cancellationToken)

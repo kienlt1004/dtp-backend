@@ -33,7 +33,7 @@ public class WalletWithdrawHandler(
         var userId = service.GetCurrentUserId()!;
 
         var user = await context.Users
-            .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken: cancellationToken);
+            .SingleOrDefaultAsync(u => u.Id == userId && u.Wallet != null, cancellationToken: cancellationToken);
 
         if (user is not null)
         {

@@ -82,6 +82,9 @@ All names below start with `Environment__`.
 | `TrustedProxies` | See **Reverse proxy** below | empty |
 | `RateLimiting__<Name>__PermitLimit`, `RateLimiting__<Name>__WindowSeconds` | See **Rate limits** below | see there |
 | `Media__MaxFiles`, `Media__MaxImageBytes`, `Media__MaxVideoBytes` | See **Uploads** below | see there |
+| `Deposit__MinAmount`, `Deposit__MaxAmount` | Limits of one deposit into the wallet, in dong | 10000, 50000000 |
+| `Deposit__MaxPending`, `Deposit__ExpirationMinutes` | Open deposits per user, and how long each can be paid | 5, 60 |
+| `Deposit__ReturnUrl`, `Deposit__CancelUrl` | Where PayOS sends users when the client names no addresses | empty: the client has to |
 
 Settings of .NET, such as `Logging__LogLevel__Default` and `ASPNETCORE_HTTP_PORTS`, do not have that prefix.
 
@@ -247,6 +250,14 @@ and links that were sent before stop working.
   of it. Do not withdraw from it by hand: without enough money, refunds are refused and payouts wait.
 - **Payment.** PayOS reports a transfer to `POST /api/payment/callback`. Each transfer is recorded once. If it does not match
   the price, or the order was cancelled or already paid, the amount goes to the wallet of the customer.
+- **Payment from the wallet.** `POST /api/payment` with `method` `0` moves the price from the wallet of the customer to the
+  platform wallet, so refunds and settlement are the same as with PayOS. An open PayOS link of the order is cancelled
+  afterwards. If a transfer still arrives through it, the amount goes to the wallet.
+- **Deposits.** `POST /api/wallet/deposit` saves a deposit, then creates a PayOS link. Only a transfer that PayOS reports
+  changes the balance: by the amount that arrived, once for each bank reference, also when it is late, a second one or not
+  the amount that was asked for. An unpaid deposit expires after an hour, and its link is cancelled.
+- **Order codes.** Every booking and deposit takes its code from the table `OrderCodes`, so no code means two things. A
+  reported transfer belongs to whichever of them was saved with its code. Unknown codes are logged and answered with `200`.
 - **Unpaid orders** are cancelled after one hour and free their seats and voucher.
 - **Refunds.** A customer gets what the refund settings say. When the company or an admin closes a tour, deletes a schedule
   or deletes a company, customers get everything back. Paid bookings of a tour that already started are not cancelled then.
@@ -334,12 +345,35 @@ A wrong password and an invalid refresh token still give `400`.
 - **`PUT /api/company`** accepts the unchanged name and email of the company, and now saves `address`.
 - `commissionRate` can be `0`. Admins have to send it.
 
+### Wallet: deposit and payment
+Both need a code of the authenticator in the `X-OTP` header, with the same answers as `POST /api/wallet/withdraw`: `400`
+for a missing, wrong or used code and for a user without OTP, `429` after 5 wrong codes.
+
+- **`POST /api/wallet/deposit`** used to do nothing and answer `201`. Now it takes
+  `{"amount": 50000, "responseUrl": {"returnUrl": "...", "cancelUrl": "..."}}` and answers `200` with the PayOS link, in the
+  same form as `POST /api/payment`. `responseUrl` can only be left out when the server has default addresses.
+  - `400`: the amount is not whole or outside the limits, or PayOS does not create the link. Try again with a new code.
+  - `404`: the user has no wallet. `409`: too many open deposits.
+- **`GET /api/wallet/deposit/{orderCode}`** (new) shows one own deposit, otherwise `404`. PayOS adds `orderCode` to the return
+  URL. The money can arrive a moment after the user is back, so ask again while `status` is `0`.
+  - Fields: `orderCode`, `amount` (asked for), `receivedAmount` (added to the balance), `status`, `checkoutUrl` (only while
+    it can be paid), `createdAt`, `expiresAt`.
+  - `status`: `0` pending, `1` completed, `2` expired, `3` failed. Late money turns `2` and `3` into `1`.
+- **`GET /api/wallet/deposit`** (new) lists the newest 100 own deposits.
+- **`POST /api/payment`** has the optional field `method`: `0` wallet, `1` PayOS. Without it, nothing changes and no OTP is
+  needed.
+  - With the wallet the result is your `returnUrl` with `code=00` and `status=PAID`, and the order is already paid.
+  - `400`: the order is older than one hour. `409`: not enough money, the tour has started, or the order was cancelled or
+    paid with PayOS.
+  - It also works when the order already has a PayOS link. Repeating it for an order that was paid from the wallet
+    succeeds without taking money again.
+
 ### Bookings and payments
 - **`POST /api/order`** answers `400` with a message for: no tickets, a quantity below 1 or below the minimum of the ticket
   type, a ticket type that the schedule does not have, a closed tour, and a voucher that is unknown, expired or used up. Such
   a voucher used to be ignored. An unknown schedule gives `404`, too few free seats give `409`.
 - **`POST /api/payment`**
-  - Works once per order. A second call gives `409`, so keep the link until the order is paid or cancelled.
+  - With PayOS it works once per order. A second call gives `409`, so keep the link until the order is paid or cancelled.
   - `400` when PayOS does not create the link; the client may call it again. Also `400` when the order is older than one hour.
   - For an order that costs nothing, the result is your `returnUrl` with `code=00` and `status=PAID`. Open it like a PayOS
     link.
@@ -406,6 +440,14 @@ A wrong password and an invalid refresh token still give `400`.
 |--------|---------|-------------|
 | `GET`  | `/api/users/profile` | Get user profile |
 | `PUT`  | `/api/users/profile` | Update user profile |
+
+### Wallet and payment
+| Method | Endpoint | Description |
+|--------|---------|-------------|
+| `POST` | `/api/payment` | Pay an order with PayOS or from the wallet |
+| `POST` | `/api/wallet/deposit` | Start a deposit into the wallet |
+| `GET`  | `/api/wallet/deposit` | Own deposits |
+| `GET`  | `/api/wallet/deposit/{orderCode}` | One own deposit |
 
 ## Contributing
 1. **Fork the repository**.

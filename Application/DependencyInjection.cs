@@ -27,6 +27,11 @@ public static class DependencyInjection
         
         services.AddScoped<WalletLedger>();
         services.AddScoped<BookingCancellation>();
+        services.AddScoped<WalletPayment>();
+        services.AddOptions<DepositSettings>()
+            .Bind(configuration.GetSection(DepositSettings.SectionKey))
+            .Validate(x => x.IsValid(), $"{DepositSettings.SectionKey} has a limit that makes no sense")
+            .ValidateOnStart();
 
         var mqConnection = configuration.GetSection("Environment:RabbitMQ");
         var mqHost = mqConnection["Host"] ?? string.Empty;

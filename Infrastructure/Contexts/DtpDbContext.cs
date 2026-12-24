@@ -53,6 +53,8 @@ public class DtpDbContext(DbContextOptions<DtpDbContext> options, IMediator medi
     public virtual DbSet<SystemSetting> SystemSetting { get; set; }
     public virtual DbSet<Settlement> Settlements { get; set; }
     public virtual DbSet<PaymentReceipt> PaymentReceipts { get; set; }
+    public virtual DbSet<DepositRequest> DepositRequests { get; set; }
+    public virtual DbSet<OrderCode> OrderCodes { get; set; }
     public virtual DbSet<OutboxMessage> OutboxMessages { get; set; }
     public virtual DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
 

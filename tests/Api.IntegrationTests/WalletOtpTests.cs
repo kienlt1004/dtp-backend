@@ -70,6 +70,19 @@ public class WalletOtpTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Withdrawal_without_a_wallet_gives_not_found()
+    {
+        var (user, client) = await CreateEnrolledUserAsync();
+        using var _ = client;
+        await fixture.ExecuteDbAsync(db => db.Wallets.Where(x => x.UserId == user.Id).ExecuteDeleteAsync());
+
+        var refused = await WithdrawAsync(client, Code(await GetKeyAsync(user.Id)));
+
+        Assert.Equal(HttpStatusCode.NotFound, refused.Status);
+        Assert.False(await fixture.ExecuteDbAsync(db => db.ExternalTransaction.AnyAsync(x => x.UserId == user.Id)));
+    }
+
+    [Fact]
     public async Task Parallel_uses_of_one_code_succeed_once()
     {
         var (user, client) = await CreateEnrolledUserAsync();

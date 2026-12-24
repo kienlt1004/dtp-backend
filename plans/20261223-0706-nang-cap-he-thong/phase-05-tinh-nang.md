@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Tính năng"
-status: pending
+status: in_progress
 priority: P3
 effort: ""
 dependencies: [4]
@@ -16,7 +16,7 @@ Hoàn thiện các tính năng dang dở và mở rộng tìm kiếm, thông bá
 
 ## Tasks & Steps
 
-- [ ] **5.1 Nạp ví và thanh toán bằng ví** (`feat/wallet-payment`)
+- [x] **5.1 Nạp ví và thanh toán bằng ví** (`feat/wallet-payment`)
   - `Application/Features/Wallet/Commands/WalletDeposit.cs` đang rỗng: tạo link PayOS, cộng ví từ webhook.
   - Webhook hiện chỉ biết đơn đặt tour: phân loại nạp ví và đặt tour bằng bản ghi đã lưu, mã đơn không trùng nhau.
   - Dùng `Wallet.PayInApp` sẵn có; yêu cầu OTP; tái sử dụng khóa ví, tất toán và hoàn tiền của Phase 2.
