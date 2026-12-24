@@ -594,6 +594,9 @@ namespace Infrastructure.Migrations
                     b.Property<Guid>("BookingId")
                         .HasColumnType("char(36)");
 
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -624,6 +627,13 @@ namespace Infrastructure.Migrations
 
                     b.Property<string>("RefTransactionCode")
                         .HasColumnType("longtext");
+
+                    b.Property<string>("RefundTransactionCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<decimal>("RefundedAmount")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");

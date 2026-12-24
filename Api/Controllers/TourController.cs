@@ -178,16 +178,16 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
     }
     [HttpGet("operator/analys")]
     [Authorize(Policy = ApplicationConst.HighLevelPermission)]
-    public async Task<IActionResult> GetOperatorIncomeAnalysis()
+    public async Task<IActionResult> GetOperatorIncomeAnalysis(DateOnly? from, DateOnly? to)
     {
-        var response = await mediator.Send(new GetOperatorIncomeAnalysisQuery());
+        var response = await mediator.Send(new GetOperatorIncomeAnalysisQuery(from, to));
         return HandleServiceResult(response);
     }
     [HttpGet("admin/analys")]
     [Authorize(Policy = ApplicationConst.AdminPermission)]
-    public async Task<IActionResult> GetAdminIncomeAnalysis()
+    public async Task<IActionResult> GetAdminIncomeAnalysis(DateOnly? from, DateOnly? to)
     {
-        var response = await mediator.Send(new GetAdminIncomeAnalysisQuery());
+        var response = await mediator.Send(new GetAdminIncomeAnalysisQuery(from, to));
         return HandleServiceResult(response);
     }
 

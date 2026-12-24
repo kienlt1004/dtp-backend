@@ -1,3 +1,5 @@
+using Microsoft.Net.Http.Headers;
+
 namespace Api.Extensions;
 
 public static class CorsExtensions
@@ -13,7 +15,8 @@ public static class CorsExtensions
 
         return services.AddCors(options => options.AddPolicy(PolicyName, policy =>
         {
-            policy.AllowAnyHeader().AllowAnyMethod();
+            // Without the last one, scripts of other origins cannot read the name of a downloaded file
+            policy.AllowAnyHeader().AllowAnyMethod().WithExposedHeaders(HeaderNames.ContentDisposition);
             if (environment.IsDevelopment()) policy.AllowAnyOrigin();
             else policy.WithOrigins(origins);
         }));

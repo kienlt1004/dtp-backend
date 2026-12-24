@@ -268,8 +268,36 @@ and links that were sent before stop working.
   operator of the company gets what the customer paid minus the commission, and the booking becomes `Completed`. A booking
   that cannot be settled, for example because the company has no operator, is logged and tried again the next night.
 - **Commission** is a percentage: `10` means 10%.
+- **Records of a refund.** The payment keeps when the paid order was cancelled (`CancelledAt`), what was given back
+  (`RefundedAmount`) and the transaction of it (`RefundTransactionCode`).
 - **Changing balances in code**: only through `WalletLedger`. The order in which rows are locked is described in
   `IUnitOfWork`.
+
+### Reports about money
+`GET /api/report/...` adds up what was recorded when the money moved, see `MoneyReport`. Nothing is calculated again with
+the rates or refund settings of today. Each figure has a record and a date that decide whether it belongs to the period:
+
+| Field | What it counts | Record | Date |
+|-------|----------------|--------|------|
+| `received` | What customers paid for bookings, with PayOS or from the wallet, also when it was refunded later | `Payment.NetCost` | Payment: `CreatedAt` of its transaction |
+| `discounts` | Vouchers of these bookings. Not part of `received` | `TourBooking.DiscountAmount` | Payment. For a free order, `CreatedAt` of the payment |
+| `refunded` | What customers got back for cancelled bookings | `Payment.RefundedAmount` | `Payment.CancelledAt` |
+| `cancellationFees` | What the platform kept of cancelled bookings, also the whole price when nothing was refunded | `NetCost` minus `RefundedAmount` | `Payment.CancelledAt` |
+| `commission` | What the platform kept of settled bookings | `Settlement.CommissionAmount` | `Settlement.CreatedAt` |
+| `paidOut` | What companies got for settled bookings | `Settlement.Amount` | `Settlement.CreatedAt` |
+| `unsettled` | The price of bookings that were paid, but neither settled nor cancelled **at the end of the period** | `Payment.NetCost` | All three |
+
+- **`unsettled` still contains the commission**, because the rate is only fixed by the settlement. So it is the most that can
+  be owed to companies, and part of it may still be refunded. For a period that is not over, it is the state of now.
+- **The figures explain each other:** `unsettled` = `unsettled` at the end of the period before + `received` - `refunded` -
+  `cancellationFees` - `commission` - `paidOut`. What the platform earned is `commission` + `cancellationFees`.
+- **They match the wallets:** in the platform wallet, `received` is what came in and `refunded` + `paidOut` what went out.
+- A closed period does not change when its bookings are cancelled or settled later.
+- **Not counted:** deposits, withdrawals, unpaid orders, and transfers that did not pay an order and went to the wallet of the
+  customer. Bookings of deleted companies and tours do count.
+- The income reports at `/api/tour/.../analys` are something else: they count tickets and prices of paid and completed bookings
+  by the day of the **order**. A booking that is cancelled later disappears from them.
+- Refunds from before the migration `RefundRecords` have no record, so these bookings would count as `unsettled`.
 
 ## Messages
 Emails and similar work are done by other services, which get messages through RabbitMQ.
@@ -296,6 +324,42 @@ Routes and response formats stayed the same.
   to fail.
 - **Income reports**: `topTours` of the admin counts only paid and completed bookings, as the one of operators does.
   `totalCost` in `newestBookings` is the price of the booking. It used to be 0, or negative with a voucher.
+
+- **`GET /api/tour/admin/analys`** and **`GET /api/tour/operator/analys`** have the optional parameters `from` and `to`, see
+  below. Without them, the answer is the same as before.
+
+  | Part | Without days | With `from` or `to` |
+  |------|--------------|---------------------|
+  | `dailySales` | Orders of the current month | Orders of the period |
+  | `topTours` | Orders of all time | Orders of the period |
+  | `newestBookings` | The newest 5 | The newest 5: they do not follow the period |
+
+### Reports about money
+| Endpoint (all new) | For | Shows |
+|--------------------|-----|-------|
+| `GET /api/report/admin` | Admins | The whole platform, or one company with `companyId` |
+| `GET /api/report/operator` | Operators and managers | Always their own company. `companyId` is ignored |
+| `GET /api/report/admin/export`, `GET /api/report/operator/export` | The same | The bookings behind it as a CSV file |
+
+- **`from`** and **`to`** are days in Vietnam such as `2026-12-31`, both included. Without both it is the current month.
+  With only one, the other is the last or the first day of the same month.
+- `data` has `from`, `to`, `companyId` (`null` for the whole platform), `received`, `discounts`, `refunded`,
+  `cancellationFees`, `commission`, `paidOut` and `unsettled`, all in dong. [Bookings and money](#bookings-and-money) says
+  what each of them counts.
+- `400` for days that cannot be read, `from` after `to`, more than 366 days, or a year outside 2000 to 2999. `401` and `403`
+  as usual. `404` for an unknown company, or a user without one.
+- **The file** has one line per booking that was paid, cancelled or settled in the period, or was still unsettled at its end.
+  - Columns: code, tour, company, first and last day of the tour, time of the order, payment, cancellation and settlement,
+    status, then `received`, `discounts`, `refunded`, `cancellationFees`, `commission`, `paidOut` and `unsettled`. The
+    header and the status are in Vietnamese.
+  - **Each amount is 0 unless it belongs to the period**, so every column adds up to the summary. Times and the status are the
+    real ones, also when they are outside the period.
+  - It has no data of customers. It is UTF-8 with a byte order mark, with commas, points in numbers and Vietnamese times.
+  - A text that a spreadsheet could take for a formula starts with an apostrophe.
+  - The endpoint needs the `Authorization` header, so load it with a script and save the answer. `Content-Disposition` has a
+    name for the file. When the connection breaks off, the file is not complete.
+  - Excel splits the columns by itself only when the list separator of Windows is a comma. With Vietnamese settings use
+    Data > From Text/CSV.
 
 ### Tour search
 **`GET /api/tour/search`** (new) needs no login and finds only tours that can be booked now: the tour, its company and the
@@ -484,6 +548,13 @@ for a missing, wrong or used code and for a user without OTP, `429` after 5 wron
 | `GET`  | `/api/tour/search` | Tours that can be booked, with filters and pages |
 | `GET`  | `/api/tour/filters` | Destinations and categories for the search |
 | `GET`  | `/api/tour/{id}` | One tour |
+
+### Reports
+| Method | Endpoint | Description |
+|--------|---------|-------------|
+| `GET`  | `/api/tour/admin/analys`, `/api/tour/operator/analys` | Sales by day, top tours, newest bookings |
+| `GET`  | `/api/report/admin`, `/api/report/operator` | The money of a period |
+| `GET`  | `/api/report/admin/export`, `/api/report/operator/export` | The bookings behind it as CSV |
 
 ### Wallet and payment
 | Method | Endpoint | Description |

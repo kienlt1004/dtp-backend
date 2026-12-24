@@ -104,7 +104,7 @@ public class Wallet(string userId, decimal balance = 0) : AuditEntity
     public string PayInApp(Wallet poolFund, decimal amount, string description) =>
         Send(poolFund, amount, description, TransactionType.Payment, TransactionType.Receive);
     
-    public void Refund(Wallet receiveWallet, decimal amount, string description) =>
+    public string Refund(Wallet receiveWallet, decimal amount, string description) =>
         Send(receiveWallet, amount, description, TransactionType.Transfer, TransactionType.Refund);
 
     private static void EnsureValid(decimal amount)

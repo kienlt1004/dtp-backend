@@ -18,6 +18,16 @@ public class Payment : AuditEntity
     public string? RefTransactionCode { get; private set; }
 
     public string? PaymentLinkId { get; private set; }
+
+    /// <summary>When the order was cancelled after it had been paid.</summary>
+    public DateTime? CancelledAt { get; private set; }
+
+    /// <summary>What the customer got back then. The platform kept the rest of <see cref="NetCost"/> as a fee.</summary>
+    public decimal RefundedAmount { get; private set; }
+
+    /// <summary>The transaction in the wallet of the platform. Null when nothing was given back.</summary>
+    public string? RefundTransactionCode { get; private set; }
+
     public virtual TourBooking Booking { get; private set; } = null!;
 
     public Payment()
@@ -62,15 +72,27 @@ public class Payment : AuditEntity
         Method = PaymentMethod.InApp;
     }
 
-    public void Refund()
+    /// <summary>
+    /// The paid order is cancelled. Without a refund the payment stays completed, because the money was received and kept.
+    /// </summary>
+    public void Refund(decimal amount, DateTimeOffset now)
     {
-        if (Status != PaymentStatus.Completed)
+        if (Status != PaymentStatus.Completed || CancelledAt is not null)
         {
             throw new ConflictException($"Can't refund this tour booking. Status: {Status}");
         }
-        
-        Status = PaymentStatus.Refunded;
+
+        if (amount < 0 || amount > NetCost)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "Must be between 0 and what was paid.");
+        }
+
+        CancelledAt = now.UtcDateTime;
+        RefundedAmount = amount;
+        if (amount > 0) Status = PaymentStatus.Refunded;
     }
+
+    public void RefundedWith(string transactionCode) => RefundTransactionCode = transactionCode;
 
     public void Cancel()
     {

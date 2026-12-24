@@ -63,9 +63,11 @@ public class WalletLedger(
     }
 
     /// <summary>Pays all refunds from the pool, or none and throws when the pool cannot cover them.</summary>
-    public async Task RefundAsync(IReadOnlyCollection<Refund> refunds, CancellationToken cancellationToken)
+    /// <returns>The code of the transaction in the wallet of the platform for each refund, in the same order.</returns>
+    public async Task<IReadOnlyList<string>> RefundAsync(IReadOnlyCollection<Refund> refunds,
+        CancellationToken cancellationToken)
     {
-        if (refunds.Count == 0) return;
+        if (refunds.Count == 0) return [];
 
         var poolId = await userRepository.GetPoolWalletIdAsync();
         var userIds = refunds.Select(x => x.UserId).Distinct().ToList();
@@ -84,13 +86,13 @@ public class WalletLedger(
             throw new ConflictException("The refund can't be paid at the moment. Nothing was cancelled, please try again later.");
         }
 
-        foreach (var refund in refunds)
-        {
-            pool.Refund(wallets[walletIds[refund.UserId]], refund.Amount,
-                $"Refunded {refund.Amount:0} for TourBooking Code: {refund.OrderCode}");
-        }
+        var transactionCodes = refunds
+            .Select(refund => pool.Refund(wallets[walletIds[refund.UserId]], refund.Amount,
+                $"Refunded {refund.Amount:0} for TourBooking Code: {refund.OrderCode}"))
+            .ToList();
 
         await context.SaveChangesAsync(cancellationToken);
+        return transactionCodes;
     }
 
     /// <summary>Pays a company from the pool. Returns null, and changes nothing, when the pool cannot cover it.</summary>

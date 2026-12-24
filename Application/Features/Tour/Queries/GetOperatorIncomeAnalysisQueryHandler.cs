@@ -1,6 +1,7 @@
 ﻿using Application.Common;
 using Application.Contracts;
 using Application.Contracts.Persistence;
+using Application.Features.Report;
 using MediatR;
 using Microsoft.Extensions.Logging;
 
@@ -37,8 +38,11 @@ namespace Application.Features.Tour.Queries
         List<NewestBookingDto> NewestBookings
     );
 
-    // Query: không cần tham số, vì CompanyId sẽ được lấy từ context (IUserContextService)
-    public record GetOperatorIncomeAnalysisQuery() : IRequest<ApiResponse<OperatorIncomeAnalysisResponse>>;
+    // Query: khoảng ngày tùy chọn, CompanyId sẽ được lấy từ context (IUserContextService)
+    public record GetOperatorIncomeAnalysisQuery(DateOnly? From = null, DateOnly? To = null)
+        : IRequest<ApiResponse<OperatorIncomeAnalysisResponse>>, IPeriodRequest;
+
+    public class GetOperatorIncomeAnalysisQueryValidator : PeriodValidator<GetOperatorIncomeAnalysisQuery>;
 
     public class GetOperatorIncomeAnalysisQueryHandler : IRequestHandler<GetOperatorIncomeAnalysisQuery, ApiResponse<OperatorIncomeAnalysisResponse>>
     {
@@ -67,7 +71,7 @@ namespace Application.Features.Tour.Queries
                     return ApiResponse<OperatorIncomeAnalysisResponse>.Failure("Operator is not associated with any company", 404);
 
                 var bookings = _context.TourBookings.Where(tb => tb.TourSchedule.Tour.CompanyId == companyId.Value);
-                var report = await IncomeReport.LoadAsync(_context, bookings, _clock.GetUtcNow(), cancellationToken);
+                var report = await IncomeReport.LoadAsync(_context, bookings, request, _clock.GetUtcNow(), cancellationToken);
 
                 var responseDto = new OperatorIncomeAnalysisResponse(
                     DailySales: report.DailySales,

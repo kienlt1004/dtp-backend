@@ -14,6 +14,7 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
 
         builder.Property(x => x.RefExternalTransactionCode).HasMaxLength(PaymentReceiptConfiguration.ReferenceLength);
         builder.HasIndex(x => x.RefExternalTransactionCode).IsUnique();
+        builder.Property(x => x.RefundTransactionCode).HasMaxLength(50);
     }
 }
 
