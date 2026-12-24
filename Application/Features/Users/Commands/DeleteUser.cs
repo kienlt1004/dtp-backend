@@ -24,7 +24,7 @@ public class DeleteUserCommandHandler(
             return ApiResponse<bool>.Failure(CompanyAccess.ForbiddenMessage, 403);
 
         if (user is null)
-            return ApiResponse<bool>.Failure("User not found");
+            return ApiResponse<bool>.Failure("User not found", 404);
 
         if (await userRepository.IsLastActiveAdminAsync(user.Id))
             return ApiResponse<bool>.Failure("The last active admin cannot be deactivated");

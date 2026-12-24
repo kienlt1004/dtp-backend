@@ -1,6 +1,6 @@
 ﻿using Application.Contracts;
 using Application.Contracts.Persistence;
-using Application.Features.Payment.Events;
+using Application.Features.Payment;
 using Functional.Option;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -12,34 +12,18 @@ public record CancelOrder(Guid Id, string? Remark) : IRequest<Option<Guid>>;
 public class CancelOrderHandler(
     IDtpDbContext context,
     IUserContextService userService,
-    IPublisher publisher)
+    BookingCancellation cancellation)
     : IRequestHandler<CancelOrder, Option<Guid>>
 {
     public async Task<Option<Guid>> Handle(CancelOrder request, CancellationToken cancellationToken)
     {
         var userId = userService.GetCurrentUserId()!;
-        var order = await context.TourBookings
-            .Include(x => x.Tickets)
-            .ThenInclude(x => x.TicketType)
-            .Include(x => x.TourSchedule)
-            .ThenInclude(x=> x.Tour)
-            .AsSingleQuery()
-            .SingleOrDefaultAsync(x => x.UserId == userId
-                                       && x.Id == request.Id, cancellationToken: cancellationToken);
-
-        if (order is not null)
+        if (!await context.TourBookings.AnyAsync(x => x.UserId == userId && x.Id == request.Id, cancellationToken))
         {
-            if (order.IsPaid() || order.IsPaymentProcessing())
-            {
-                await publisher.Publish(new OrderCanceled(userId, order.Id, order.Code), cancellationToken);
-            }
-            order.Cancel(request.Remark);
-            context.TourBookings.Update(order);
-
-            await context.SaveChangesAsync(cancellationToken);
-            return Option.Some(order.Id);
+            return Option.None;
         }
 
-        return Option.None;
+        await cancellation.CancelByCustomerAsync(request.Id, request.Remark, cancellationToken);
+        return Option.Some(request.Id);
     }
 }

@@ -25,14 +25,6 @@ public class LoginHandler(IAuthenticationService authenticationService, ILogger<
     public async Task<ApiResponse<AccessTokenResponse>> Handle(LoginCommand request,
         CancellationToken cancellationToken)
     {
-        var validator = new LoginValidator();
-        var validationResult = await validator.ValidateAsync(request, cancellationToken);
-        if (!validationResult.IsValid)
-        {
-            var errors = validationResult.Errors.Select(e => e.ErrorMessage).ToList();
-            return ApiResponse<AccessTokenResponse>.Failure("Validation failed", 400, errors);
-        }
-
         try
         {
             var user = new LoginRequestDto(request.UserName, request.Password);

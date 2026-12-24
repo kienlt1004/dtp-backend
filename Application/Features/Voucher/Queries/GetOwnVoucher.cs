@@ -1,4 +1,5 @@
 using Application.Contracts.Persistence;
+using Domain.Common;
 using Domain.Enum;
 using MediatR;
 
@@ -14,7 +15,7 @@ public class GetOwnVoucherHandler(IDtpDbContext context) : IRequestHandler<GetOw
             .Select(v => new
             {
                 Voucher = v,
-                Used = context.TourBookings.Count(b => b.VoucherCode == v.Code && b.Status == BookingStatus.Paid)
+                Used = context.TourBookings.Count(b => b.VoucherCode == v.Code && b.Status != BookingStatus.Cancelled)
             })
             .Select(x => new VoucherResponse()
             {
@@ -27,7 +28,7 @@ public class GetOwnVoucherHandler(IDtpDbContext context) : IRequestHandler<GetOw
                 ExpiryDate = x.Voucher.ExpiryDate,
                 Description = x.Voucher.Description,
                 IsDeleted = x.Voucher.IsDeleted,
-                CreatedAt = x.Voucher.CreatedAt,
+                CreatedAt = VietnamTime.FromUtc(x.Voucher.CreatedAt),
                 
             });
         return Task.FromResult(vouchersWithAvailable);

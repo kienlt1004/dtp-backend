@@ -10,6 +10,8 @@ public static class ConfigurationExtensions
 
     private const int MinimumJwtKeyBytes = 32;
     private const string JwtKey = "Environment:JwtSettings:Key";
+    private const int OutboxKeyBytes = 32;
+    private const string OutboxKey = "Environment:Outbox:EncryptionKey";
 
     private static readonly string[] RequiredKeys =
     [
@@ -19,6 +21,7 @@ public static class ConfigurationExtensions
         "Environment:JwtSettings:Audience",
         "Environment:Redis:Endpoint",
         "Environment:RabbitMQ:Host",
+        OutboxKey,
         "Environment:PayOS:ClientId",
         "Environment:PayOS:ApiKey",
         "Environment:PayOS:ChecksumKey",
@@ -63,11 +66,23 @@ public static class ConfigurationExtensions
             problems.Add($"{JwtKey} must be at least {MinimumJwtKeyBytes} bytes");
         }
 
+        var outboxKey = configuration[OutboxKey];
+        if (!string.IsNullOrWhiteSpace(outboxKey) && !IsBase64(outboxKey, OutboxKeyBytes))
+        {
+            problems.Add($"{OutboxKey} must be {OutboxKeyBytes} bytes in Base64, for example from 'openssl rand -base64 {OutboxKeyBytes}'");
+        }
+
         if (problems.Count == 0) return;
 
         throw new InvalidOperationException(
             $"Invalid configuration: {string.Join("; ", problems)}. " +
             "Set these with environment variables (use '__' instead of ':'), a .env file or user secrets. " +
             "See .env.example.");
+    }
+
+    private static bool IsBase64(string value, int byteCount)
+    {
+        var bytes = new byte[value.Length];
+        return Convert.TryFromBase64String(value, bytes, out var written) && written == byteCount;
     }
 }

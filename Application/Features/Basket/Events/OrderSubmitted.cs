@@ -7,7 +7,7 @@ public record OrderSubmittedEvent(string UserId, Guid TourScheduleId) : INotific
 
 public class OrderSubmittedHandler(IDtpDbContext context) : INotificationHandler<OrderSubmittedEvent>
 {
-    public Task Handle(OrderSubmittedEvent notification, CancellationToken cancellationToken)
+    public async Task Handle(OrderSubmittedEvent notification, CancellationToken cancellationToken)
     {
         var basket = context.Baskets.SingleOrDefault(b => b.UserId == notification.UserId);
         if (basket is not null)
@@ -16,8 +16,7 @@ public class OrderSubmittedHandler(IDtpDbContext context) : INotificationHandler
                 => i.TourScheduleId == notification.TourScheduleId
                    && i.BasketId == basket.Id).ToList();
             context.TourBasketItems.RemoveRange(basketItem);
-            context.SaveChangesAsync(cancellationToken: cancellationToken);
+            await context.SaveChangesAsync(cancellationToken: cancellationToken);
         }
-        return Task.CompletedTask;
     }
 }

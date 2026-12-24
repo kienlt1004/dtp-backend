@@ -1,5 +1,6 @@
 ﻿using Application.Contracts;
 using Application.Contracts.Persistence;
+using Domain.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,29 +8,31 @@ namespace Application.Features.Payment.Commands;
 
 public record CancelPayment(string Id) : IRequest;
 
-public class CancelPaymentHandler(IDtpDbContext context, IUserContextService service) : IRequestHandler<CancelPayment>
+public class CancelPaymentHandler(
+    IDtpDbContext context,
+    IUnitOfWork unitOfWork,
+    IUserContextService service,
+    BookingCancellation cancellation) : IRequestHandler<CancelPayment>
 {
-    public async Task Handle(CancelPayment request, CancellationToken cancellationToken)
-    {
-        var userId = service.GetCurrentUserId()!;
-        
-        var payment = await context.Payments
-            .Include(x => x.Booking)
-            .ThenInclude(x => x.Tickets)
-            .ThenInclude(x => x.TicketType)
-            .Include(x => x.Booking)
-            .ThenInclude(x => x.TourSchedule)
-            .ThenInclude(x=> x.Tour)
-            .AsSingleQuery()
-            .FirstOrDefaultAsync(x=> x.PaymentLinkId == request.Id 
-                                     && x.Booking.UserId == userId,
-                cancellationToken: cancellationToken);
-
-        if (payment is not null)
+    public Task Handle(CancelPayment request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(async () =>
         {
-            payment.Cancel();
-            payment.Booking.Cancel();
-            await context.SaveChangesAsync(cancellationToken);
-        }
-    }
+            var userId = service.GetCurrentUserId()!;
+            var bookingId = await context.Payments
+                .Where(x => x.PaymentLinkId == request.Id && x.Booking.UserId == userId)
+                .Select(x => (Guid?)x.BookingId)
+                .FirstOrDefaultAsync(cancellationToken) ?? throw new NotFoundException("Payment not found");
+
+            await unitOfWork.LockBookingsAsync([bookingId], cancellationToken);
+            await unitOfWork.LockPaymentsAsync([bookingId], cancellationToken);
+            var payment = await context.Payments.SingleAsync(x => x.BookingId == bookingId, cancellationToken);
+
+            // A paid order is cancelled through the order, which knows about refunds
+            if (!payment.IsPending())
+            {
+                throw new ConflictException($"Can't cancel this payment. Status: {payment.Status}");
+            }
+
+            await cancellation.CancelByCustomerAsync(bookingId, null, cancellationToken);
+        }, cancellationToken);
 }

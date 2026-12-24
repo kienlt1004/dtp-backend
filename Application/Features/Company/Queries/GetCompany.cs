@@ -32,7 +32,7 @@ public class GetCompanyQueryHandler : IRequestHandler<GetCompanyQuery, ApiRespon
 
         if (result == null)
         {
-            return ApiResponse<CompanyDetailDto>.Failure("Company not found");
+            return ApiResponse<CompanyDetailDto>.Failure("Company not found", 404);
         }
 
         // The endpoint is public, but staff details are only for admins and members of the company

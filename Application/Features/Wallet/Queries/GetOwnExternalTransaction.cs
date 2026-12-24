@@ -1,5 +1,6 @@
 ﻿using Application.Contracts;
 using Application.Contracts.Persistence;
+using Domain.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,7 +33,7 @@ public class GetOwnExternalTransactionHandler(IDtpDbContext context, IUserContex
                     CompanyId = x.User.Company != null ? x.User.Company.Id : Guid.Empty,
                     Status = x.Status,
                     Type = x.Type,
-                    CreatedAt = x.CreatedAt,
+                    CreatedAt = VietnamTime.FromUtc(x.CreatedAt),
                     BankAccountNumber = x.BankAccountNumber,
                     BankName = x.BankName,
                     BankAccount = x.BankAccount

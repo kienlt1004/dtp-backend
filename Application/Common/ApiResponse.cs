@@ -3,7 +3,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Application.Common;
 
-public class ApiResponse<T>
+/// <summary>Lets a pipeline behavior refuse a request without knowing the type of its data.</summary>
+public interface IFailureResponse<out TSelf> where TSelf : IFailureResponse<TSelf>
+{
+    static abstract TSelf Failure(string message, int statusCode = 400, List<string>? errors = null);
+}
+
+public class ApiResponse<T> : IFailureResponse<ApiResponse<T>>
 {
     public bool Success { get; init; }
     public string? Message { get; init; }
@@ -27,13 +33,15 @@ public class ApiResponse<T>
         new(false, message, default, statusCode, errors);
 
     /// <summary>
-    /// Returns business messages to the client. Anything else is logged and replaced by a generic message.
+    /// Returns business messages to the client. Anything else is logged and replaced by a generic message. The status is
+    /// the same as when the exception is not caught, see <see cref="ExceptionExtensions.GetStatusCode"/>.
     /// </summary>
-    public static ApiResponse<T> FromException(Exception exception, ILogger logger, int statusCode = 400)
+    public static ApiResponse<T> FromException(Exception exception, ILogger logger)
     {
-        if (exception.IsBusinessError()) return Failure("An error occurred", statusCode, [exception.Message]);
+        var error = exception.AsBusinessError();
+        if (error is null) logger.LogError(exception, "Unexpected error, trace {TraceId}", ExceptionExtensions.CurrentTraceId);
+        else if (error != exception) logger.LogWarning("The database refused a change with error {ErrorNumber}", exception.GetDatabaseErrorNumber());
 
-        logger.LogError(exception, "Unexpected error");
-        return Failure("An error occurred", statusCode, [ExceptionExtensions.GenericMessage]);
+        return Failure("An error occurred", error.GetStatusCode(), [error?.Message ?? ExceptionExtensions.GenericMessage]);
     }
 }

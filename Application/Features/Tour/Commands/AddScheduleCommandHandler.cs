@@ -35,6 +35,8 @@ namespace Application.Features.Tour.Commands
             var tour = await _context.Tours
                 .Include(t => t.Tickets)
                 .Include(t => t.TourSchedules)
+                .Include(t => t.TourDestinations)
+                .AsSplitQuery()
                 .FirstOrDefaultAsync(t => t.Id == request.TourId, cancellationToken);
 
             if (tour == null)
@@ -58,6 +60,7 @@ namespace Application.Features.Tour.Commands
                 _ => d => d.AddDays(1) // default là daily
             };
 
+            var daysUntilEnd = tour.DaysUntilEnd();
             while (currentDay <= request.CloseDay.Date)
             {
                 // Kiểm tra nếu trong tour đã có schedule cho ngày currentDay (với IsDeleted == false)
@@ -68,7 +71,7 @@ namespace Application.Features.Tour.Commands
                     // Cập nhật các thuộc tính private của schedule thông qua dbContext.Entry
                     dbContext.Entry(schedule).Property("TourId").CurrentValue = tour.Id;
                     dbContext.Entry(schedule).Property("OpenDate").CurrentValue = currentDay;
-                    dbContext.Entry(schedule).Property("CloseDate").CurrentValue = currentDay;
+                    dbContext.Entry(schedule).Property("CloseDate").CurrentValue = currentDay.AddDays(daysUntilEnd);
                     // Không cần cập nhật PriceChangeRate hay Remark theo yêu cầu
 
                     // Với mỗi TicketType của Tour, tạo vé lịch trình (TourScheduleTicket) với giá mặc định của TicketType

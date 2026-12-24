@@ -3,6 +3,7 @@ using Application.Contracts.Cloudinary;
 using Application.Contracts.EventBus;
 using Application.Contracts.Firebase;
 using Application.Dtos;
+using Infrastructure.Repositories.MessageBroker;
 
 namespace Api.IntegrationTests.Infrastructure;
 
@@ -25,13 +26,32 @@ public class RecordingFcmService : IFcmService
     }
 }
 
-/// <summary>Keeps a copy of every message and still publishes it to the RabbitMQ container.</summary>
+/// <summary>Keeps a copy of every message and still adds it to the outbox.</summary>
 public class RecordingEventBus(IEventBus inner, ConcurrentQueue<object> messages) : IEventBus
 {
     public Task PublishAsync<T>(T message, CancellationToken cancellationToken = default) where T : class
     {
         messages.Enqueue(message);
         return inner.PublishAsync(message, cancellationToken);
+    }
+}
+
+/// <summary>Keeps a copy of every message that the RabbitMQ container accepted.</summary>
+public class RecordingMessagePublisher : IMessagePublisher
+{
+    public ConcurrentQueue<(Guid MessageId, object Message)> Sent { get; } = new();
+
+    /// <summary>Runs before a message is sent, for example to fail. Choose the message, other tests leave some behind.</summary>
+    public Func<object, Task>? OnSend { get; set; }
+
+    /// <summary>Set by the test host.</summary>
+    public IMessagePublisher Inner { get; set; } = null!;
+
+    public async Task PublishAsync(object message, Guid messageId, CancellationToken cancellationToken)
+    {
+        if (OnSend is { } onSend) await onSend(message);
+        await Inner.PublishAsync(message, messageId, cancellationToken);
+        Sent.Enqueue((messageId, message));
     }
 }
 

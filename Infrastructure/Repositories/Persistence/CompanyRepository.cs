@@ -1,27 +1,26 @@
-using Application.Contracts.EventBus;
 using Application.Contracts.Persistence;
 using Application.Extensions;
-using Application.Features.Wallet.Events;
+using Application.Features.Company.Queries;
+using Application.Features.Payment;
 using Domain.Common;
 using Domain.Constants;
 using Domain.Entities;
 using Domain.Extensions;
 using Infrastructure.Contexts;
 using Infrastructure.Services;
-using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Repositories.Persistence;
 
 public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userManager,
-    IPublisher publisher) : ICompanyRepository
+    BookingCancellation cancellation) : ICompanyRepository
 {
     public async Task<GrantedCompany> GrantCompanyAsync(Guid id)
     {
         var existCompany = await GetCompanyAsync(id, false);
         if (existCompany is null)
-            throw new BusinessException("Company not found.");
+            throw new NotFoundException("Company not found.");
 
         existCompany.AcceptLicense();
 
@@ -59,12 +58,11 @@ public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userMan
         return (user, initialPassword);
     }
 
-    public async Task<IEnumerable<Company>> GetCompaniesAsync() =>
-        await dbContext.Companies
+    public Task<List<CompanyDto>> GetCompaniesAsync() =>
+        dbContext.Companies
             .OrderBy(c => c.Name)
-            .Include(x => x.Staffs)
-            .Include(x => x.Tours)
-            .AsNoTracking()
+            .Select(c => new CompanyDto(c.Id, c.Name, c.Phone, c.Email, c.TaxCode, c.Address, c.Licensed,
+                c.Staffs.Count, c.Tours.Count, c.CommissionRate, c.IsDeleted))
             .ToListAsync();
 
     public async Task<Company?> GetCompanyAsync(Guid id, bool noTracking) =>
@@ -85,11 +83,11 @@ public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userMan
         return await UpdateCompanyAsync(company);
     }
 
-    public async Task<bool> ExistsByNameAsync(string name) =>
-        !await dbContext.Companies.AnyAsync(c => c.Name == name);
+    public async Task<bool> IsNameFreeAsync(string name, Guid? exceptCompanyId = null) =>
+        !await dbContext.Companies.AnyAsync(c => c.Name == name && c.Id != exceptCompanyId);
 
-    public async Task<bool> ExistsByEmailAsync(string gmail) =>
-        !await dbContext.Companies.AnyAsync(c => c.Email == gmail);
+    public async Task<bool> IsEmailFreeAsync(string email, Guid? exceptCompanyId = null) =>
+        !await dbContext.Companies.AnyAsync(c => c.Email == email && c.Id != exceptCompanyId);
 
     public async Task<string> GetNameByIdAsync(Guid id) =>
         await dbContext.Companies
@@ -105,7 +103,7 @@ public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userMan
     private async Task<bool> UpdateCompanyAsync(Company company)
     {
         var existingCompany = await GetCompanyAsync(company.Id, false)
-                              ?? throw new KeyNotFoundException($"Company with ID {company.Id} not found.");
+                              ?? throw new NotFoundException("Company not found.");
 
         if (company.IsDeleted)
         {
@@ -117,36 +115,14 @@ public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userMan
 
             var tourId = tours.Select(t => t.Id).ToList();
 
-            var tourSchedules =
-                await dbContext.TourSchedules.Include(t => t.Tour)
-                    .Include(x => x.TourBookings)
-                    .ThenInclude(x => x.Tickets)
-                    .ThenInclude(x => x.TicketType)
-                    .AsSingleQuery()
-                    .Where(t => tourId.Contains(t.TourId))
-                    .ToListAsync();
+            var tourSchedules = await dbContext.TourSchedules.Where(t => tourId.Contains(t.TourId)).ToListAsync();
+
+            // First, because every request locks the tickets of a schedule before anything else
+            await cancellation.CancelSchedulesAsync(tourSchedules.Select(t => t.Id).ToList(), null, default);
 
             foreach (var tourSchedule in tourSchedules)
             {
                 tourSchedule.IsDeleted = true;
-            }
-
-            var tourScheduleId = tourSchedules.Select(t => t.Id).ToList();
-            var tourBookings = await dbContext.TourBookings.Where(t => tourScheduleId.Contains(t.TourScheduleId))
-                .ToListAsync();
-            foreach (var tourBooking in tourBookings)
-            {
-                tourBooking.Cancel();
-                var payment = await dbContext.Payments
-                    .FirstOrDefaultAsync(p => p.BookingId == tourBooking.Id);
-
-                if (payment != null)
-                {
-                    await publisher.Publish(
-                        new PaymentRefunded(payment.NetCost, tourBooking.UserId, tourBooking.Code));
-
-                    payment.Refund();
-                }
             }
         }
 

@@ -35,12 +35,11 @@ public partial class ExternalTransaction : AuditEntity
         string bankAccount, string bankAccountNumber, string bankName, string? description = null
     )
     {
-        ExternalTransactionCode = (int.Parse(DateTimeOffset.Now.ToString("ssfff"))
-                                   + userId.Substring(0, 8)).Random();
+        ExternalTransactionCode = StringExtensions.GenerateReference();
         Description = description;
-        Amount = amount >= 0
+        Amount = amount > 0
             ? amount
-            : throw new ArgumentException("Amount must be greater than zero.", nameof(amount));
+            : throw new BadRequestException("Amount must be greater than zero.");
         Type = type;
         TransactionCode = transactionCode;
         Status = ExternalTransactionStatus.Pending;
@@ -54,7 +53,7 @@ public partial class ExternalTransaction : AuditEntity
     {
         if (Status != ExternalTransactionStatus.Pending)
         {
-            throw new AggregateException($"Can't accept this transaction. Status: {Status}");
+            throw new ConflictException($"Can't accept this transaction. Status: {Status}");
         }
 
         Status = ExternalTransactionStatus.Done;
@@ -64,7 +63,7 @@ public partial class ExternalTransaction : AuditEntity
     {
         if (Status != ExternalTransactionStatus.Pending)
         {
-            throw new AggregateException($"Can't reject this transaction. Status: {Status}");
+            throw new ConflictException($"Can't reject this transaction. Status: {Status}");
         }
 
         Status = ExternalTransactionStatus.Rejected;

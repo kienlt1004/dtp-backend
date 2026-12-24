@@ -15,8 +15,7 @@ public class Ticket
 
     public Ticket(Guid ticketTypeId, int quantity, decimal grossCost)
     {
-        Code = (DateTimeOffset.Now.ToString("ffffff")
-                + ticketTypeId.ToString("N").Substring(0, 8)).Random();
+        Code = StringExtensions.GenerateReference();
         TicketTypeId = ticketTypeId;
         Quantity = quantity;
         GrossCost = grossCost;

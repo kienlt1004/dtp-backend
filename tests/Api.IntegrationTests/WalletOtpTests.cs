@@ -135,26 +135,39 @@ public class WalletOtpTests(ApiFixture fixture)
         Assert.Equal(HttpStatusCode.OK, (await WithdrawAsync(client, Code(newKey))).Status);
     }
 
-    /// <summary>
-    /// Checks access only. Known bug for phase 2: both handlers do not await SaveChangesAsync, so the decision, and the
-    /// money returned by a rejection, can be lost when the request ends. Assert status and balance once that is fixed.
-    /// </summary>
     [Theory]
-    [InlineData("accept")]
-    [InlineData("reject")]
-    public async Task Admin_can_decide_about_a_withdrawal(string decision)
+    [InlineData("accept", ExternalTransactionStatus.Done, 90_000)]
+    [InlineData("reject", ExternalTransactionStatus.Rejected, 100_000)]
+    public async Task Admin_decides_about_a_withdrawal_once(string decision, ExternalTransactionStatus status, int balance)
     {
         var (user, client) = await CreateEnrolledUserAsync();
         using var _ = client;
         using var admin = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+        var money = await MoneySnapshot.TakeAsync(fixture);
         Assert.Equal(HttpStatusCode.OK, (await WithdrawAsync(client, Code(await GetKeyAsync(user.Id)))).Status);
         var id = await fixture.ExecuteDbAsync(db =>
             db.ExternalTransaction.Where(x => x.UserId == user.Id).Select(x => x.Id).SingleAsync());
 
-        using var response = await admin.SendJsonAsync("POST", $"/api/wallet/external-transaction/{id}/{decision}",
-            new { remark = "remark" });
+        Assert.Equal(HttpStatusCode.NoContent, await DecideAsync(decision));
+        Assert.Equal(balance, await GetBalanceAsync(user.Id));
+        Assert.Equal(status, await GetStatusAsync());
 
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        // Neither the same nor the opposite decision can follow, not even several at once
+        var repeated = await Task.WhenAll(new[] { "accept", "reject", "reject", "accept" }.Select(DecideAsync));
+        Assert.All(repeated, x => Assert.Equal(HttpStatusCode.Conflict, x));
+        Assert.Equal(balance, await GetBalanceAsync(user.Id));
+        Assert.Equal(status, await GetStatusAsync());
+        await money.AssertBalancedAsync(fixture);
+
+        async Task<HttpStatusCode> DecideAsync(string action)
+        {
+            using var response = await admin.SendJsonAsync("POST", $"/api/wallet/external-transaction/{id}/{action}",
+                new { remark = "remark" });
+            return response.StatusCode;
+        }
+
+        Task<ExternalTransactionStatus> GetStatusAsync() => fixture.ExecuteDbAsync(db =>
+            db.ExternalTransaction.Where(x => x.Id == id).Select(x => x.Status).SingleAsync());
     }
 
     private async Task<(TestUser User, HttpClient Client)> CreateEnrolledUserAsync()

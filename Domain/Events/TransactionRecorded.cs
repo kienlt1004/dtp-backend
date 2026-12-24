@@ -8,7 +8,6 @@ public record TransactionRecorded(
     decimal Amount, 
     string Description,
     TransactionType TransactionType,
-    DateTime CreatedDate,
     string TransactionCode,
     decimal AvailableBalance
     ) : INotification;

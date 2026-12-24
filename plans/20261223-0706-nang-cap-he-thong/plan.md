@@ -27,10 +27,10 @@ created: 2026-12-23
 | Phase | Tên | Phụ thuộc | Trạng thái |
 |---|---|---|---|
 | 1 | [Bảo mật](./phase-01-bao-mat.md) | - | Completed |
-| 2 | [Tiền và đặt chỗ](./phase-02-tien-va-dat-cho.md) | 1 | Pending |
-| 3 | [Nền tảng](./phase-03-nen-tang.md) | 2 | Pending |
-| 4 | [Hiệu năng](./phase-04-hieu-nang.md) | 3 | Pending |
-| 5 | [Tính năng](./phase-05-tinh-nang.md) | 4 | Pending |
+| 2 | [Tiền và đặt chỗ](./phase-02-tien-va-dat-cho.md) | 1 | Completed |
+| 3 | [Nền tảng](./phase-03-nen-tang.md) | 2 | Completed |
+| 4 | [Hiệu năng](./phase-04-hieu-nang.md) | 3 | Completed |
+| 5 | [Tính năng](./phase-05-tinh-nang.md) | 4 | In progress |
 
 ## Quy tắc thực hiện
 

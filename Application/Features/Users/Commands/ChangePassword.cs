@@ -24,7 +24,7 @@ public class ChangePasswordCommandHandler(
         var user = await userManager.FindByIdAsync(userId!);
 
         if (user is null)
-            return ApiResponse<bool>.Failure("User not found");
+            return ApiResponse<bool>.Failure("User not found", 404);
 
         var result = await userManager.ChangePasswordAsync(user, request.OldPassword, request.NewPassword);
 

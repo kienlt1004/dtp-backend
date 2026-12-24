@@ -22,9 +22,11 @@ namespace Application.Features.Tour.Queries
         : IRequestHandler<GetTourScheduleByTourIDQuery, ApiResponse<List<Schedule>>>
     {
         private readonly IDtpDbContext _context;
+        private readonly TimeProvider _clock;
 
-        public GetTourScheduleByTourIDQueryHandler(IDtpDbContext context)
+        public GetTourScheduleByTourIDQueryHandler(IDtpDbContext context, TimeProvider clock)
         {
+            _clock = clock;
             _context = context;
         }
 
@@ -32,8 +34,6 @@ namespace Application.Features.Tour.Queries
      GetTourScheduleByTourIDQuery request,
      CancellationToken cancellationToken)
         {
-            var today = DateTime.Today.AddDays(1);
-
             // 1) Lấy tất cả TourSchedule có OpenDate != null
             var tourSchedules = await _context.TourSchedules
                 .AsNoTracking()
@@ -45,7 +45,7 @@ namespace Application.Features.Tour.Queries
             if (!tourSchedules.Any())
                 return ApiResponse<List<Schedule>>.Failure("Không tìm thấy lịch trình cho Tour này", 404);
 
-            var now = DateTime.Now;
+            var now = _clock.GetUtcNow();
 
             // 2) Map thành danh sách Schedule, chưa dedupe
             var all = tourSchedules
@@ -56,7 +56,7 @@ namespace Application.Features.Tour.Queries
                     string status;
                     if (ts.IsCanceled())
                         status = "cancel";
-                    else if (ts.IsCompleted())
+                    else if (ts.IsCompleted(now))
                         status = "complete";
                     else
                         status = "upcoming";

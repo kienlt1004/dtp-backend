@@ -1,63 +1,89 @@
 ﻿using Application.Contracts.Job;
 using Application.Contracts.Persistence;
-using Domain.Constants;
-using Domain.Enum;
+using Application.Extensions;
+using Application.Features.Wallet;
+using Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Application.Features.Order.Commands;
 
 public record PayOrder(long OrderCode, int Amount, string RefCode) : IRequest;
 
+/// <summary>
+/// Handles a transfer that PayOS reported. It is recorded once, however often it is reported: it either pays the order,
+/// or is added to the balance of the customer when the order cannot be paid with it.
+/// </summary>
 public class PayOrderHandler(
     IDtpDbContext context,
-    IUserRepository repository,
-    IHangfireStorageService storageService,
-    IOrderJobService jobService) : IRequestHandler<PayOrder>
+    IUnitOfWork unitOfWork,
+    WalletLedger ledger,
+    IOrderJobService jobService,
+    TimeProvider clock,
+    ILogger<PayOrderHandler> logger) : IRequestHandler<PayOrder>
 {
-    public async Task Handle(PayOrder request, CancellationToken cancellationToken)
+    public Task Handle(PayOrder request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(() => ReceiveAsync(request, cancellationToken), cancellationToken);
+
+    private async Task ReceiveAsync(PayOrder request, CancellationToken cancellationToken)
     {
-        var payment = await context.Payments
-            .Include(x => x.Booking)
-            .ThenInclude(x => x.Tickets)
-            .ThenInclude(x => x.TicketType)
-            .Include(x => x.Booking)
-            .ThenInclude(x => x.TourSchedule)
-            .ThenInclude(x=> x.Tour)
-            .AsSingleQuery()
-            .FirstOrDefaultAsync(x => x.Booking.RefCode == request.OrderCode
-                                      && x.Status == PaymentStatus.Pending,
-                cancellationToken: cancellationToken);
-
-        if (payment is null)
+        if (request.Amount <= 0)
         {
+            // Sending it again would not help
+            logger.LogWarning("PayOS reported {Amount} for order {OrderCode}, which is ignored", request.Amount, request.OrderCode);
             return;
         }
 
-        var wallet = await context.Wallets.FirstOrDefaultAsync(x => x.UserId == payment.Booking.UserId,
-            cancellationToken: cancellationToken);
-
-        if (wallet is null)
+        var bookingId = await context.TourBookings
+            .Where(x => x.RefCode == request.OrderCode)
+            .Select(x => (Guid?)x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (bookingId is null)
         {
+            // PayOS sends such a message to test the address
+            logger.LogWarning("PayOS reported {Amount} with reference {Reference} for the unknown order {OrderCode}",
+                request.Amount, request.RefCode, request.OrderCode);
             return;
         }
 
-        var admin = await repository.GetAdmin();
-        var poolFund = admin.Wallet;
-        context.Wallets.Attach(poolFund);
+        await unitOfWork.LockBookingsAsync([bookingId.Value], cancellationToken);
+        await unitOfWork.LockPaymentsAsync([bookingId.Value], cancellationToken);
 
-        var description = $"Thanh toan booking: {request.OrderCode}";
+        var isKnown = await context.PaymentReceipts.AnyAsync(
+            x => x.OrderCode == request.OrderCode && x.Reference == request.RefCode, cancellationToken);
+        if (isKnown) return;
 
-        var transactionCode = wallet.ThirdPartyPay(poolFund, request.Amount, description);
-        payment.PurchaseBooking(transactionCode, request.RefCode);
+        var booking = await context.TourBookings
+            .IncludeOrderDetails()
+            .SingleAsync(x => x.Id == bookingId, cancellationToken);
+        var payment = await context.Payments.FirstOrDefaultAsync(x => x.BookingId == bookingId, cancellationToken);
+        var paysOrder = booking.IsPaymentProcessing() && payment is not null && payment.IsPending()
+                        && payment.NetCost == request.Amount;
 
-        context.Payments.Update(payment);
-        context.Wallets.UpdateRange(wallet, poolFund);
+        string transactionCode;
+        if (paysOrder)
+        {
+            transactionCode = await ledger.ReceivePaymentAsync(booking.UserId, request.Amount,
+                $"Thanh toan booking: {request.OrderCode}", cancellationToken);
+            payment!.PurchaseBooking(transactionCode, request.RefCode);
+            unitOfWork.AfterCommit(() =>
+            {
+                jobService.PaidCheck(booking.CancellationJobId);
+                return Task.CompletedTask;
+            });
+        }
+        else
+        {
+            logger.LogWarning(
+                "PayOS reported {Amount} with reference {Reference} for order {OrderCode}, which is {Status} and expects {Expected}. The money goes to the wallet of the customer",
+                request.Amount, request.RefCode, request.OrderCode, booking.Status, payment?.NetCost);
+            transactionCode = await ledger.DepositAsync(booking.UserId, request.Amount,
+                $"Hoan tien vao vi, booking: {request.OrderCode}", cancellationToken);
+        }
+
+        context.PaymentReceipts.Add(new PaymentReceipt(request.OrderCode, request.RefCode, request.Amount, booking.Id,
+            transactionCode, !paysOrder, clock.GetUtcNow()));
         await context.SaveChangesAsync(cancellationToken);
-        
-        var jobId = storageService.GetScheduleJobIdByArgId(
-            nameof(IOrderJobService.CancelOrder), payment.BookingId);
-        jobService.PaidCheck(jobId);
-        jobService.ScheduleCompleteOrder(payment.BookingId);
     }
 }

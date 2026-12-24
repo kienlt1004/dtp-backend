@@ -1,5 +1,6 @@
 ﻿using Application.Contracts.EventBus;
 using Application.Contracts.Firebase;
+using Application.Contracts.Persistence;
 using Application.Messaging.Order;
 using Domain.Events;
 using MediatR;
@@ -9,6 +10,7 @@ namespace Application.Features.Order.DomainEvents;
 
 public class OrderCanceledHandler(
     IEventBus eventBus,
+    IUnitOfWork unitOfWork,
     ILogger<OrderPaidHandler> logger, IFcmService fcmService
 ) : INotificationHandler<OrderCanceled>
 {
@@ -29,9 +31,9 @@ public class OrderCanceledHandler(
                 Quantity = x.Quantity,
                 TicketKind = x.TicketKind
             }).ToList()
-        });
+        }, cancellationToken);
 
-        await fcmService.SendToUserAsync(notification.UserId, "Tour đã được hủy", $"Đơn hàng {notification.OrderCode} đã bị hủy.");
-        logger.LogInformation($"Publish Order Cancel {notification.OrderId}");
+        unitOfWork.AfterCommit(() => fcmService.SendToUserAsync(notification.UserId, "Tour đã được hủy", $"Đơn hàng {notification.OrderCode} đã bị hủy."));
+        logger.LogInformation("Queued Order Cancel {OrderId}", notification.OrderId);
     }
 }

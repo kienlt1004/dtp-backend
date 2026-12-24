@@ -10,6 +10,7 @@ public class Payment : AuditEntity
 
     public PaymentStatus Status { get; private set; }
 
+    /// <summary>The reference of the bank transfer that paid this order. No two payments share one.</summary>
     public string? RefExternalTransactionCode { get; private set; }
     
     public decimal NetCost  { get; private set; }
@@ -31,11 +32,20 @@ public class Payment : AuditEntity
         PaymentLinkId = paymentLinkId;
     }
 
+    /// <summary>For an order that costs nothing after its discount: it is paid without PayOS and without a transaction.</summary>
+    public static Payment Free(Guid bookingId) => new(bookingId, null, 0)
+    {
+        Method = PaymentMethod.InApp,
+        Status = PaymentStatus.Completed
+    };
+
+    public void AssignLink(string paymentLinkId) => PaymentLinkId = paymentLinkId;
+
     public void PurchaseBooking(string transactionCode, string? externalTransactionCode = null)
     {
         if (Status != PaymentStatus.Pending)
         {
-            throw new AggregateException($"Can't purchase this tour booking. Status: {Status}");
+            throw new ConflictException($"Can't purchase this tour booking. Status: {Status}");
         }
 
         RefTransactionCode = transactionCode;
@@ -49,7 +59,7 @@ public class Payment : AuditEntity
     {
         if (Status != PaymentStatus.Completed)
         {
-            throw new AggregateException($"Can't refund this tour booking. Status: {Status}");
+            throw new ConflictException($"Can't refund this tour booking. Status: {Status}");
         }
         
         Status = PaymentStatus.Refunded;
@@ -57,13 +67,15 @@ public class Payment : AuditEntity
 
     public void Cancel()
     {
-        if (Status == PaymentStatus.Refunded || Status == PaymentStatus.Failed)
+        if (Status != PaymentStatus.Pending)
         {
-            throw new AggregateException($"Can't cancel this payment. Status: {Status}");
+            throw new ConflictException($"Can't cancel this payment. Status: {Status}");
         }
         
         Status = PaymentStatus.Canceled;
     }
+
+    public bool IsPending() => Status == PaymentStatus.Pending;
 
     public bool IsPaid()
     {

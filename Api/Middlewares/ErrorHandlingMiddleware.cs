@@ -25,38 +25,28 @@ public class ErrorHandlingMiddleware(
     
     private async Task HandleExceptionAsync(HttpContext httpContext, Exception exception)
     {
-        var isBusinessError = exception.IsBusinessError();
-        if (!isBusinessError)
+        var error = exception.AsBusinessError();
+        var traceId = ExceptionExtensions.CurrentTraceId ?? httpContext.TraceIdentifier;
+        if (error is null)
         {
-            logger.LogError(exception, "Unhandled exception for {Method} {Path}",
-                httpContext.Request.Method, httpContext.Request.Path);
+            logger.LogError(exception, "Unhandled exception for {Method} {Path}, trace {TraceId}",
+                httpContext.Request.Method, httpContext.Request.Path, traceId);
+        }
+        else if (error != exception)
+        {
+            logger.LogWarning("The database refused a change of {Method} {Path} with error {ErrorNumber}, trace {TraceId}",
+                httpContext.Request.Method, httpContext.Request.Path, exception.GetDatabaseErrorNumber(), traceId);
         }
 
-        var showInternals = environment.IsDevelopment();
-        var title = isBusinessError || showInternals ? exception.Message : ExceptionExtensions.GenericMessage;
-        ProblemDetails problem;
-
-        switch (exception)
+        var showInternals = environment.IsDevelopment() && error is null;
+        var problem = new ProblemDetails
         {
-            case AggregateException aggregateException:
-                problem = new()
-                {
-                    Title = title,
-                    Status = StatusCodes.Status403Forbidden,
-                    Detail = showInternals ? aggregateException.InnerException?.Message : null,
-                    Type = nameof(AggregateException)
-                };
-                break;
-            default:
-                problem = new ()
-                {
-                    Title = title,
-                    Status = StatusCodes.Status404NotFound,
-                    Detail = showInternals ? exception.StackTrace : null,
-                    Type = nameof(HttpStatusCode.InternalServerError)
-                };
-                break;
-        }
+            Title = error?.Message ?? (showInternals ? exception.Message : ExceptionExtensions.GenericMessage),
+            Status = exception is BadHttpRequestException badRequest ? badRequest.StatusCode : error.GetStatusCode(),
+            Detail = showInternals ? exception.StackTrace : null,
+            Type = error?.GetType().Name ?? nameof(HttpStatusCode.InternalServerError),
+            Extensions = { ["traceId"] = traceId }
+        };
 
         httpContext.Response.StatusCode = problem.Status.Value;
         await httpContext.Response.WriteAsJsonAsync(problem);

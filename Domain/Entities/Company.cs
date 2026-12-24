@@ -11,7 +11,8 @@ public partial class Company : AuditEntity
 
     public string TaxCode { get; set; } = null!;
     
-    public const double DefaultCommissionRate = 0.1;
+    /// <summary>In percent, like every commission rate.</summary>
+    public const double DefaultCommissionRate = 10;
 
     public double CommissionRate { get; set; } = DefaultCommissionRate;
 
@@ -39,18 +40,15 @@ public partial class Company : AuditEntity
 
     public void Delete() => IsDeleted = true;
 
-    public void UpdateDetails(string name, string email, string phone, string taxCode, double commissionRate)
+    public void UpdateDetails(string name, string email, string phone, string address, string taxCode, double commissionRate)
     {
         Name = name;
         Email = email;
         Phone = phone;
+        Address = address;
         TaxCode = taxCode;
         CommissionRate = commissionRate;
     }
 
     public void AddStaff(User staff) => Staffs.Add(staff);
-
-    public int StaffCount() => Staffs.Count;
-
-    public int TourCount() => Tours.Count;
 }

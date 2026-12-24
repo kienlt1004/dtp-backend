@@ -3,12 +3,14 @@ using Api.IntegrationTests.Infrastructure;
 using Application.Common;
 using Domain.Common;
 using Domain.Constants;
+using Infrastructure.Common.Settings;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Api.IntegrationTests;
 
@@ -20,18 +22,18 @@ public class HostHardeningTests(ApiFixture fixture)
     [Fact]
     public async Task Unexpected_error_does_not_reveal_internals()
     {
-        using var client = (await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST)).Client;
+        using var client = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+        var tour = await fixture.CreateTourAsync(await fixture.CreateCompanyAsync());
 
-        // The schedule does not exist, which the handler does not expect
-        using var response = await client.SendJsonAsync("POST", "/api/order", new
-        {
-            tourScheduleId = Guid.NewGuid(), name = "Guest", phoneNumber = "0912345678", email = "guest@example.test",
-            tickets = new[] { new { ticketTypeId = Guid.NewGuid(), quantity = 1 } }
-        });
+        // Without images, which the handler does not expect
+        using var response = await client.SendJsonAsync("PUT", $"/api/tour/tourinfor/{tour.TourId}", new { title = "Tour" });
 
         var body = await response.Content.ReadAsStringAsync();
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal(ExceptionExtensions.GenericMessage, (await response.ReadJsonAsync()).GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var problem = await response.ReadJsonAsync();
+        Assert.Equal(ExceptionExtensions.GenericMessage, problem.GetProperty("title").GetString());
+        Assert.Equal(500, problem.GetProperty("status").GetInt32());
+        Assert.NotEmpty(problem.GetProperty("traceId").GetString()!);
         Assert.DoesNotContain("   at ", body);
         Assert.DoesNotContain("Application.", body);
         Assert.DoesNotContain("Object reference", body);
@@ -49,8 +51,22 @@ public class HostHardeningTests(ApiFixture fixture)
             tickets = new[] { new { ticketTypeId = tour.TicketTypeId, quantity = 100_000 } }
         });
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("Ticket quantity is out of range", (await response.ReadJsonAsync()).GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Unknown_id_that_only_the_database_notices_gives_400()
+    {
+        using var client = (await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST)).Client;
+
+        using var response = await client.SendJsonAsync("POST", "/api/basket", new
+        {
+            items = new[] { new { tourScheduleId = Guid.NewGuid(), ticketTypeId = Guid.NewGuid(), quantity = 1 } }
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain("foreign key", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -63,6 +79,12 @@ public class HostHardeningTests(ApiFixture fixture)
 
         Assert.Equal([ExceptionExtensions.GenericMessage], unexpected.Errors);
         Assert.Equal(["Known problem"], business.Errors);
+        Assert.Equal((500, 400), (unexpected.StatusCode, business.StatusCode));
+        Assert.Equal(404, ApiResponse<string>.FromException(new NotFoundException("x"), log).StatusCode);
+        Assert.Equal(403, ApiResponse<string>.FromException(new ForbiddenException("x"), log).StatusCode);
+        Assert.Equal(409, ApiResponse<string>.FromException(new ConflictException("x"), log).StatusCode);
+        // This one is made by the runtime, not by a business rule
+        Assert.Equal(500, ApiResponse<string>.FromException(new AggregateException("x"), log).StatusCode);
         Assert.Contains("internal detail", string.Join('\n', log.Messages));
     }
 
@@ -150,11 +172,12 @@ public class HostHardeningTests(ApiFixture fixture)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Missing_or_invalid_firebase_file_does_not_fail_the_operation(bool invalidFile)
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(true, "custom-firebase.json")]
+    public async Task Missing_or_invalid_firebase_file_does_not_fail_the_operation(bool invalidFile, string? configuredFile)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "firebase-adminsdk.json");
+        var path = Path.Combine(AppContext.BaseDirectory, configuredFile ?? "firebase-adminsdk.json");
         Assert.False(File.Exists(path));
         var user = await fixture.CreateUserAsync(ApplicationRole.TOURIST);
         await fixture.UpdateUserAsync(user.Id, x => x.FcmToken = "secret-device-token");
@@ -166,7 +189,8 @@ public class HostHardeningTests(ApiFixture fixture)
         {
             await fixture.ExecuteDbAsync(async db =>
             {
-                var service = new FcmService(db, loggerFactory.CreateLogger<FcmService>());
+                var service = new FcmService(db, Options.Create(new FirebaseSettings { CredentialFile = configuredFile }),
+                    loggerFactory.CreateLogger<FcmService>());
                 await service.SendToUserAsync(user.Id, "Title", "Body");
                 await service.SendToRoleAsync(ApplicationRole.TOURIST, "Title", "Body");
             });

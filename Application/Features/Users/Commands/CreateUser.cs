@@ -25,7 +25,7 @@ public record CreateUserCommand(
 
 public class CreateUserValidator : AbstractValidator<CreateUserCommand>
 {
-    public CreateUserValidator(bool isAdmin)
+    public CreateUserValidator(IUserContextService userContext)
     {
         RuleFor(x => x.UserName)
             .MaximumLength(100).WithMessage("UserName must not exceed 100 characters")
@@ -49,11 +49,11 @@ public class CreateUserValidator : AbstractValidator<CreateUserCommand>
 
         RuleFor(x => x.CompanyId)
             .NotEmpty().WithMessage("Company Name is required")
-            .When(_ => isAdmin);
+            .When(_ => userContext.IsAdminRole());
 
         RuleFor(x => x.RoleName)
             .Must(role => ApplicationRole.All.Contains(role)).WithMessage("A valid role is required")
-            .When(_ => isAdmin);
+            .When(_ => userContext.IsAdminRole());
     }
 }
 
@@ -69,15 +69,6 @@ public class CreateUserCommandHandler(
     public async Task<ApiResponse<bool>> Handle(CreateUserCommand request, CancellationToken cancellationToken)
     {
         var isAdmin = userContextService.IsAdminRole();
-        var validator = new CreateUserValidator(isAdmin);
-        var validationResult = await validator.ValidateAsync(request, cancellationToken);
-
-        if (!validationResult.IsValid)
-        {
-            var errors = validationResult.Errors.Select(e => e.ErrorMessage).ToList();
-            return ApiResponse<bool>.Failure("Validation failed", 400, errors);
-        }
-
         // An operator can only add managers to its own company, whatever the request says
         var companyId = isAdmin ? request.CompanyId : userContextService.GetCompanyId();
         var role = isAdmin ? request.RoleName! : ApplicationRole.MANAGER;
@@ -92,7 +83,7 @@ public class CreateUserCommandHandler(
             var companyName = await companyRepository.GetNameByIdAsync(companyId.Value);
             if (string.IsNullOrEmpty(companyName))
             {
-                return ApiResponse<bool>.Failure("Company not found");
+                return ApiResponse<bool>.Failure("Company not found", 404);
             }
 
             var newUser = new User(request.UserName, request.Email, request.Name, request.Address, request.PhoneNumber);
@@ -107,12 +98,7 @@ public class CreateUserCommandHandler(
                 await authenticationService.GenerateConfirmUrl(request.Email, request.ConfirmUrl, false)
             ), cancellationToken);
             
-            logger.LogInformation(
-                "Published UserCreated event to queue: Name={Name}, UserName={UserName}, Email={Email}",
-                request.Name,
-                request.UserName,
-                request.Email
-            );
+            logger.LogInformation("Queued the account email for user {UserId}", newUser.Id);
             return ApiResponse<bool>.SuccessResult(true);
         }
         catch (Exception ex)

@@ -1,6 +1,7 @@
 ﻿using Application.Contracts.EventBus;
 using Application.Contracts.Persistence;
 using Application.Messaging.Wallet;
+using Domain.Common;
 using Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -12,22 +13,24 @@ public record AcceptExternalTransaction(Guid Id) : IRequest;
 
 public class AcceptExternalTransactionHandler(
     IDtpDbContext context,
+    IUnitOfWork unitOfWork,
     IEventBus eventBus,
     ILogger<AcceptExternalTransactionHandler> logger
 ) : IRequestHandler<AcceptExternalTransaction>
 {
-    public Task Handle(AcceptExternalTransaction request, CancellationToken cancellationToken)
-    {
-        var externalTransaction = context.ExternalTransaction
-            .Include(x=> x.User)
-            .FirstOrDefault(x=> x.Id == request.Id);
-        if (externalTransaction is not null)
+    public Task Handle(AcceptExternalTransaction request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(async () =>
         {
+            await unitOfWork.LockExternalTransactionAsync(request.Id, cancellationToken);
+            var externalTransaction = await context.ExternalTransaction
+                .Include(x => x.User)
+                .FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken)
+                ?? throw new NotFoundException("Withdrawal not found");
+
             externalTransaction.AcceptWithdrawal();
-            context.ExternalTransaction.Update(externalTransaction);
-            context.SaveChangesAsync(cancellationToken);
-            
-            eventBus.PublishAsync(new Withdrawn
+            await context.SaveChangesAsync(cancellationToken);
+
+            await eventBus.PublishAsync(new Withdrawn
             {
                 Amount = externalTransaction.Amount,
                 Description = externalTransaction.Description,
@@ -35,10 +38,8 @@ public class AcceptExternalTransactionHandler(
                 TransactionCode = externalTransaction.TransactionCode,
                 Email = externalTransaction.User.Email,
                 UserName = externalTransaction.User.UserName,
-                CreatedAt = externalTransaction.CreatedAt,
+                CreatedAt = VietnamTime.FromUtc(externalTransaction.CreatedAt),
             }, cancellationToken);
-            logger.LogInformation($"Publish AcceptExternalTransaction {nameof(Withdrawn)} paid {request.Id}");
-        }
-        return Task.CompletedTask;
-    }
+            logger.LogInformation("Queued Withdrawn for withdrawal {ExternalTransactionId}", request.Id);
+        }, cancellationToken);
 }

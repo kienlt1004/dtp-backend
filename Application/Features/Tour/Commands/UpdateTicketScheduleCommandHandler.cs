@@ -29,17 +29,26 @@ namespace Application.Features.Tour.Commands
     {
         private readonly IDtpDbContext _context;
         private readonly IUserContextService _userContextService;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public UpdateTicketScheduleByTicketKindHandler(IDtpDbContext context, IUserContextService userContextService)
+        public UpdateTicketScheduleByTicketKindHandler(IDtpDbContext context, IUserContextService userContextService,
+            IUnitOfWork unitOfWork)
         {
             _context = context;
+            _unitOfWork = unitOfWork;
             _userContextService = userContextService;
         }
 
-        public async Task<ApiResponse<string>> Handle(UpdateTicketScheduleByTicketKindCommand request, CancellationToken cancellationToken)
+        public Task<ApiResponse<string>> Handle(UpdateTicketScheduleByTicketKindCommand request, CancellationToken cancellationToken) =>
+            _unitOfWork.ExecuteAsync(() => UpdateAsync(request, cancellationToken), cancellationToken);
+
+        private async Task<ApiResponse<string>> UpdateAsync(UpdateTicketScheduleByTicketKindCommand request, CancellationToken cancellationToken)
         {
             if (await _context.DenyTourAccessAsync<string>(_userContextService, request.TourId, cancellationToken) is { } denied)
                 return denied;
+
+            if (request.TicketKindUpdates.Any(x => x.NewNetCost < 0 || x.NewAvailableTicket < 0))
+                return ApiResponse<string>.Failure("Price and number of tickets must not be negative");
 
             // Ép _context sang DbContext để sử dụng Entry
             var dbContext = _context as DbContext;
@@ -56,6 +65,9 @@ namespace Application.Features.Tour.Commands
                 var end = request.EndDate.Value.Date;
                 query = query.Where(tst => tst.TourSchedule.OpenDate >= start && tst.TourSchedule.OpenDate <= end);
             }
+            // Khóa trước khi đếm vé đã bán, cùng khóa với lúc đặt vé
+            var scheduleIds = await query.Select(tst => tst.TourScheduleId).Distinct().ToListAsync(cancellationToken);
+            await _unitOfWork.LockScheduleTicketsAsync(scheduleIds, cancellationToken);
             var scheduleTickets = await query.ToListAsync(cancellationToken);
             if (!scheduleTickets.Any())
             {
@@ -66,6 +78,14 @@ namespace Application.Features.Tour.Commands
             var ticketTypes = await _context.TicketTypes
                 .Where(tt => tt.TourId == request.TourId)
                 .ToListAsync(cancellationToken);
+
+            var soldTickets = (await _context.TourBookings
+                    .Where(b => scheduleIds.Contains(b.TourScheduleId) && b.Status != BookingStatus.Cancelled)
+                    .SelectMany(b => b.Tickets, (b, t) => new { b.TourScheduleId, t.TicketTypeId, t.Quantity })
+                    .GroupBy(x => new { x.TourScheduleId, x.TicketTypeId })
+                    .Select(g => new { g.Key.TourScheduleId, g.Key.TicketTypeId, Quantity = g.Sum(x => x.Quantity) })
+                    .ToListAsync(cancellationToken))
+                .ToDictionary(x => (x.TourScheduleId, x.TicketTypeId), x => x.Quantity);
 
             // Với mỗi thông tin cập nhật của loại vé trong command, cập nhật các vé lịch trình tương ứng
             foreach (var updateInfo in request.TicketKindUpdates)
@@ -86,6 +106,13 @@ namespace Application.Features.Tour.Commands
                     }
                     if (updateInfo.NewAvailableTicket.HasValue)
                     {
+                        var sold = soldTickets.GetValueOrDefault((scheduleTicket.TourScheduleId, scheduleTicket.TicketTypeId));
+                        if (updateInfo.NewAvailableTicket.Value < sold)
+                        {
+                            return ApiResponse<string>.Failure(
+                                $"{sold} tickets are already sold for {scheduleTicket.TourSchedule.OpenDate:yyyy-MM-dd}");
+                        }
+
                         dbContext.Entry(scheduleTicket).Property("Capacity").CurrentValue = updateInfo.NewAvailableTicket.Value;
                     }
                 }

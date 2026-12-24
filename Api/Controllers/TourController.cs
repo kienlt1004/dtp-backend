@@ -1,4 +1,5 @@
-﻿using Application.Features.Feedback.Commands;
+﻿using Api.OutputCachingPolicy;
+using Application.Features.Feedback.Commands;
 using Application.Features.Rating.Commands;
 using Application.Features.Tour.Commands;
 using Application.Features.Tour.Queries;
@@ -17,7 +18,7 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
     : BaseController
 {
     [HttpGet]
-    [OutputCache]
+    [OutputCache(PolicyName = PublicTourCachePolicy.Name)]
     [EnableQuery]
     public async Task<IQueryable<TourTemplateResponse>> Get()
     {
@@ -25,7 +26,7 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
     }
 
     [HttpGet("{id}")]
-    [OutputCache]
+    [OutputCache(PolicyName = PublicTourCachePolicy.Name)]
     public async Task<ActionResult<TourDetailResponse>> GetTours(Guid id)
     {
         var result = await mediator.Send(new GetTourDetail(id));

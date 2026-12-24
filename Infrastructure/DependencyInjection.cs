@@ -6,6 +6,7 @@ using Application.Contracts.Cloudinary;
 using Application.Contracts.EventBus;
 using Application.Contracts.Firebase;
 using Application.Contracts.Job;
+using Application.Contracts.Payments;
 using Application.Contracts.Persistence;
 using Domain.Constants;
 using Domain.Entities;
@@ -19,6 +20,7 @@ using Infrastructure.Repositories.Persistence;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,11 +45,16 @@ public static class DependencyInjection
         
         services.Configure<JwtSettings>(jwtSettings);
         services.Configure<CloudinarySettings>(cloudinarySettings);
+        services.Configure<FirebaseSettings>(environmentSection.GetSection("Firebase"));
+        services.Configure<OutboxSettings>(environmentSection.GetSection("Outbox"));
         
+        services.AddSingleton(TimeProvider.System);
         services.AddDbContext<DtpDbContext>((sp, options) =>
         {
             options.UseMySQL(connectionString)
-                .AddInterceptors(sp.GetService<AuditableEntityInterceptor>());
+                // It repeats refused values, such as email addresses. Whoever handles the exception logs it
+                .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.SaveChangesFailed))
+                .AddInterceptors(sp.GetService<AuditableEntityInterceptor>(), sp.GetRequiredService<CacheEvictionInterceptor>());
         });
 
         var redisConfig = new ConfigurationOptions
@@ -78,10 +85,12 @@ public static class DependencyInjection
             })
             .AddEntityFrameworkStores<DtpDbContext>()
             .AddDefaultTokenProviders();
+        services.AddSharedKeyRing();
 
         services.AddScoped<IAuthenticationService, AuthenticationService>();
         services.AddScoped<IAuthenticatorService, AuthenticatorService>();
-        services.AddScoped<IRedisCacheService, RedisCacheService>();
+        services.AddSingleton<RedisCacheService>();
+        services.AddSingleton<IRedisCacheService>(sp => sp.GetRequiredService<RedisCacheService>());
         services.AddScoped<ISystemSettingService, SystemSettingService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<ITourScheduleRepository, TourScheduleRepository>();
@@ -93,15 +102,23 @@ public static class DependencyInjection
         services.AddScoped<IEmailChangeService, EmailChangeService>();
         services.AddScoped<IOtpService, OtpService>();
         services.AddScoped<SeedAccountInitializer>();
-        services.AddScoped<IDtpDbContext, DtpDbContext>();
+        // The same instance, or the transaction of a request would not cover what its handlers save
+        services.AddScoped<IDtpDbContext>(sp => sp.GetRequiredService<DtpDbContext>());
+        services.AddScoped<UnitOfWork>();
+        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnitOfWork>());
+        services.AddScoped<IPaymentGateway, PayOsGateway>();
         services.AddHttpContextAccessor();
         services.AddScoped<IUserContextService, UserContextService>();
         services.AddSingleton<ICloudinaryService, CloudinaryService>();
         services.AddTransient<IEventBus, EventBus>();
+        services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
+        services.AddSingleton<OutboxSerializer>();
+        services.AddSingleton<OutboxSignal>();
+        services.AddHostedService<OutboxDispatcher>();
         services.AddScoped<AuditableEntityInterceptor>();
+        services.AddScoped<CacheEvictionInterceptor>();
         services.AddScoped<IHangfireJobService, HangfireJobService>();
         services.AddScoped<IOrderJobService, OrderJobService>();
-        services.AddScoped<IHangfireStorageService, HangfireStorageService>();
         services.AddScoped<IFcmService, FcmService>();
 
         services.AddAuthentication(item =>

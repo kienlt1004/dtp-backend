@@ -42,6 +42,9 @@ public class ApiFixture : IAsyncLifetime
     public DtpWebApplicationFactory Factory { get; private set; } = null!;
     public RecordingFcmService Fcm => Factory.Fcm;
     public RecordingCloudinaryService Cloudinary => Factory.Cloudinary;
+    public RecordingPaymentGateway Payments => Factory.Payments;
+    public TestClock Clock => Factory.Clock;
+    public QueryRecorder Queries => Factory.Queries;
     public Dictionary<string, string> Settings { get; private set; } = null!;
     public string AdminPassword { get; } = TestConfiguration.RandomPassword();
 
@@ -77,6 +80,19 @@ public class ApiFixture : IAsyncLifetime
             _redis.DisposeAsync().AsTask(),
             _rabbitMq.DisposeAsync().AsTask());
     }
+
+    /// <summary>The broker stops answering but keeps its connections and port, as with a network failure.</summary>
+    public Task PauseBrokerAsync() => _rabbitMq.PauseAsync();
+
+    public Task UnpauseBrokerAsync() => _rabbitMq.UnpauseAsync();
+
+    public Task PauseDatabaseAsync() => _mySql.PauseAsync();
+
+    public Task UnpauseDatabaseAsync() => _mySql.UnpauseAsync();
+
+    public Task PauseRedisAsync() => _redis.PauseAsync();
+
+    public Task UnpauseRedisAsync() => _redis.UnpauseAsync();
 
     public HttpClient CreateClient() => Factory.CreateClient(new WebApplicationFactoryClientOptions
     {

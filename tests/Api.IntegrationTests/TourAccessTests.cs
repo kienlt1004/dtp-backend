@@ -64,8 +64,8 @@ public class TourAccessTests(ApiFixture fixture)
         var command = new
         {
             title = $"Tour {Guid.NewGuid():N}",
-            openDay = DateTime.Today.AddDays(10),
-            closeDay = DateTime.Today.AddDays(11),
+            openDay = DateTime.UtcNow.Date.AddDays(10),
+            closeDay = DateTime.UtcNow.Date.AddDays(11),
             scheduleFrequency = "daily",
             img = Array.Empty<string>(),
             about = "About",
@@ -105,8 +105,8 @@ public class TourAccessTests(ApiFixture fixture)
 
     private static async Task<HttpStatusCode> SendAsync(HttpClient client, string method, string action, Guid tourId)
     {
-        var from = DateTime.Today.AddDays(1);
-        var to = DateTime.Today.AddDays(60);
+        var from = DateTime.UtcNow.Date.AddDays(1);
+        var to = DateTime.UtcNow.Date.AddDays(60);
         object body = action switch
         {
             "tourinfor" => new { title = "Changed", img = new[] { "https://media.test/a.png" } },

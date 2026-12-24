@@ -1,5 +1,6 @@
 using Application.Common;
 using Application.Contracts.Persistence;
+using Domain.Common;
 using Domain.Enum;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -29,9 +30,11 @@ namespace Application.Features.Tour.Queries
     : IRequestHandler<GetListTicketScheduleByTourIDQuery, ApiResponse<List<TicketScheduleByDayDto>>>
     {
         private readonly IDtpDbContext _context;
+        private readonly TimeProvider _clock;
 
-        public GetListTicketScheduleByTourIDQueryHandler(IDtpDbContext context)
+        public GetListTicketScheduleByTourIDQueryHandler(IDtpDbContext context, TimeProvider clock)
         {
+            _clock = clock;
             _context = context;
         }
 
@@ -39,7 +42,7 @@ namespace Application.Features.Tour.Queries
             GetListTicketScheduleByTourIDQuery request,
             CancellationToken cancellationToken)
         {
-            var today = DateTime.Today.AddDays(1);
+            var tomorrow = _clock.GetUtcNow().ToVietnamTime().Date.AddDays(1);
 
             // 1) Tính tổng số vé đã đặt (Paid) cho mỗi cặp (TourScheduleId, TicketTypeId)
             var bookingSums = await _context.TourBookings
@@ -48,7 +51,7 @@ namespace Application.Features.Tour.Queries
      || b.Status == BookingStatus.AwaitingPayment)
     && b.TourSchedule.TourId == request.TourId
     && b.TourSchedule.OpenDate.HasValue
-    && b.TourSchedule.OpenDate.Value.Date >= today
+    && b.TourSchedule.OpenDate.Value.Date >= tomorrow
 )
 
                 .SelectMany(b => b.Tickets, (b, t) => new
@@ -77,7 +80,7 @@ namespace Application.Features.Tour.Queries
                     !tst.TourSchedule.IsDeleted &&
                     tst.TourSchedule.TourId == request.TourId &&
                     tst.TourSchedule.OpenDate.HasValue &&
-                    tst.TourSchedule.OpenDate.Value.Date >= today)
+                    tst.TourSchedule.OpenDate.Value.Date >= tomorrow)
                 .Include(tst => tst.TourSchedule)  // để lấy OpenDate
                 .Include(tst => tst.TicketType)    // để lấy TicketKind
                 .ToListAsync(cancellationToken);

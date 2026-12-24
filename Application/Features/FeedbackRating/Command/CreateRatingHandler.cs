@@ -28,9 +28,11 @@ namespace Application.Features.Rating.Commands
     {
         private readonly IDtpDbContext _context;
         private readonly IUserContextService _userContextService;
+        private readonly TimeProvider _clock;
 
-        public CreateRatingHandler(IDtpDbContext context, IUserContextService userContext )
+        public CreateRatingHandler(IDtpDbContext context, IUserContextService userContext, TimeProvider clock)
         {
+            _clock = clock;
             _context = context;
             _userContextService = userContext;
         }
@@ -55,7 +57,7 @@ namespace Application.Features.Rating.Commands
             if (booking.TourSchedule.TourId != request.TourId)
                 return ApiResponse<RatingResponse>.Failure("The booking is for another tour", 400);
 
-            if (!booking.CanRatting())
+            if (!booking.CanRatting(_clock.GetUtcNow()))
                 return ApiResponse<RatingResponse>.Failure("This booking cannot be rated yet", 400);
 
             var existingRating =  _context.Ratings.Any(rating => rating.TourBookingId == request.BookingId);
@@ -77,10 +79,6 @@ namespace Application.Features.Rating.Commands
                 _context.ImageUrls.Add(new ImageUrl(rating.Id,image));
             }
             _context.Ratings.Add(rating);
-            if (!booking.IsCompleted())
-            {
-                booking.ToCompleted();
-            }
             await _context.SaveChangesAsync(cancellationToken);
 
             // Tạo DTO trả về

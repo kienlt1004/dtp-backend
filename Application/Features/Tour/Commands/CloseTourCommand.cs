@@ -1,8 +1,7 @@
 ﻿using Application.Common;
 using Application.Contracts;
 using Application.Contracts.Persistence;
-using Application.Features.Wallet.Events; // PaymentRefunded
-using Domain.Enum;
+using Application.Features.Payment;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -18,14 +17,14 @@ namespace Application.Features.Tour.Commands
     public class CloseTourHandler : IRequestHandler<CloseTourCommand, ApiResponse<string>>
     {
         private readonly IDtpDbContext _context;
-        private readonly IPublisher _publisher;
+        private readonly BookingCancellation _cancellation;
         private readonly IUserContextService _userContextService;
 
-        public CloseTourHandler(IDtpDbContext context, IPublisher publisher, IUserContextService userContextService)
+        public CloseTourHandler(IDtpDbContext context, BookingCancellation cancellation, IUserContextService userContextService)
         {
             _userContextService = userContextService;
             _context = context;
-            _publisher = publisher;
+            _cancellation = cancellation;
         }
 
         public async Task<ApiResponse<string>> Handle(CloseTourCommand request, CancellationToken cancellationToken)
@@ -33,10 +32,9 @@ namespace Application.Features.Tour.Commands
             if (await _context.DenyTourAccessAsync<string>(_userContextService, request.TourId, cancellationToken) is { } denied)
                 return denied;
 
-            // 1. Lấy Tour gồm các lịch và booking
+            // 1. Lấy Tour gồm các lịch
             var tour = await _context.Tours
                 .Include(t => t.TourSchedules)
-                    .ThenInclude(ts => ts.TourBookings)
                 .FirstOrDefaultAsync(t => t.Id == request.TourId, cancellationToken);
 
             if (tour == null)
@@ -45,43 +43,15 @@ namespace Application.Features.Tour.Commands
             if (tour.IsDeleted)
             {
                 tour.IsDeleted = false;
-                _context.Tours.Update(tour);
                 await _context.SaveChangesAsync(cancellationToken);
                 return ApiResponse<string>.SuccessResult("Tour is opened ");
             }
 
-            // 2. Tìm tất cả các booking đã Paid
-            var paidBookings = await _context.TourBookings
-                .Include(x => x.Tickets)
-                .ThenInclude(x => x.TicketType)
-                .Include(x => x.TourSchedule)
-                .ThenInclude(x=> x.Tour)
-                .AsSingleQuery()
-                .Where(tb => tb.TourSchedule.TourId == tour.Id && (tb.Status == BookingStatus.Paid ||tb.Status==BookingStatus.AwaitingPayment))
-                .ToListAsync(cancellationToken);
-
-            foreach (var booking in paidBookings)
-            {
-                if (booking.Status == BookingStatus.Cancelled) {  booking.Cancel(request.Remark);
-
-                var payment = await _context.Payments
-                    .FirstOrDefaultAsync(p => p.BookingId == booking.Id, cancellationToken);
-
-                if (payment != null)
-                {
-                    await _publisher.Publish(
-                        new PaymentRefunded(payment.NetCost, booking.UserId, booking.Code),
-                        cancellationToken
-                    );
-                    payment.Refund();
-                    _context.Payments.Update(payment);
-                }}
-
-                booking.Cancel(request.Remark);
-            }
+            // 2. Hủy mọi booking chưa khởi hành và hoàn lại toàn bộ tiền
+            await _cancellation.CancelSchedulesAsync(tour.TourSchedules.Select(x => x.Id).ToList(), request.Remark,
+                cancellationToken);
 
             tour.IsDeleted = true;
-            _context.Tours.Update(tour);
 
             await _context.SaveChangesAsync(cancellationToken);
             return ApiResponse<string>.SuccessResult("Tour closed successfully", "Closed");

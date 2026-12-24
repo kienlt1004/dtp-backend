@@ -1,14 +1,16 @@
 ﻿using System.Text.Json.Serialization;
 using Application.Contracts;
+using Application.Contracts.Payments;
 using Application.Contracts.Persistence;
+using Application.Extensions;
+using Domain.Common;
 using Domain.Entities;
 using Domain.Enum;
 using Functional.Option;
 using PaymentEntity = Domain.Entities.Payment;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using Net.payOS;
-using Net.payOS.Types;
+using Microsoft.Extensions.Logging;
 
 namespace Application.Features.Payment.Commands;
 
@@ -22,63 +24,151 @@ public record PaymentProcessor : IRequest<Option<string>>
     [JsonIgnore] public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.PayOs;
 }
 
-public class PaymentProcessorHandler(IDtpDbContext context, IUserContextService service, PayOS payOs)
+/// <summary>
+/// Creates the PayOS link of an order. The order is reserved first and the link is requested without a transaction, so
+/// no lock waits for PayOS and a second request cannot create a second link.
+/// </summary>
+public class PaymentProcessorHandler(
+    IDtpDbContext context,
+    IUnitOfWork unitOfWork,
+    IUserContextService service,
+    IPaymentGateway gateway,
+    TimeProvider clock,
+    ILogger<PaymentProcessorHandler> logger)
     : IRequestHandler<PaymentProcessor, Option<string>>
 {
     public async Task<Option<string>> Handle(PaymentProcessor request, CancellationToken cancellationToken)
     {
         var userId = service.GetCurrentUserId()!;
-
-        var order = await context.TourBookings
-            .Include(x => x.Tickets)
-            .ThenInclude(x => x.TicketType)
-            .AsSplitQuery()
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == request.BookingId && x.UserId == userId,
-                cancellationToken: cancellationToken);
-
-        if (order is not null)
+        if (!await context.TourBookings.AnyAsync(x => x.Id == request.BookingId && x.UserId == userId, cancellationToken))
         {
-            var link = await CreatePaymentUri(order, request.ResponseUrl);
-            var payment = new PaymentEntity(order.Id, link.paymentLinkId, link.amount);
-            order.WaitingForPayment();
-            context.Payments.Add(payment);
-            context.TourBookings.Update(order);
-            await context.SaveChangesAsync(cancellationToken);
-
-            return link.checkoutUrl;
+            return Option.None;
         }
 
-        return Option.None;
+        var order = await unitOfWork.ExecuteAsync(() => ReserveAsync(request.BookingId, cancellationToken),
+            cancellationToken);
+        if (order.IsPaid())
+        {
+            // There is nothing to pay, so the client is sent to where PayOS would send it after a payment
+            var separator = request.ResponseUrl.ReturnUrl.Contains('?') ? '&' : '?';
+            return $"{request.ResponseUrl.ReturnUrl}{separator}code=00&cancel=false&status=PAID&orderCode={order.RefCode}";
+        }
+
+        // From here on the reservation has to be finished or undone, even when the client disconnects
+        var link = await CreateLinkAsync(order, request.ResponseUrl);
+        try
+        {
+            await unitOfWork.ExecuteAsync(() => AssignLinkAsync(order.Id, link));
+        }
+        catch (Exception)
+        {
+            await TryCancelLinkAsync(order.RefCode);
+            throw;
+        }
+
+        return link.CheckoutUrl;
     }
 
-    private async Task<CreatePaymentResult> CreatePaymentUri(TourBooking order, UriResponse uriResponse)
+    private async Task<TourBooking> ReserveAsync(Guid bookingId, CancellationToken cancellationToken)
     {
-        var items = new List<ItemData>();
-        foreach (var item in order.Tickets)
+        await unitOfWork.LockBookingsAsync([bookingId], cancellationToken);
+        var order = await context.TourBookings
+            .IncludeOrderDetails()
+            .SingleAsync(x => x.Id == bookingId, cancellationToken);
+
+        var now = clock.GetUtcNow();
+        order.WaitingForPayment();
+        if (order.IsOverdue(now)) throw new BadRequestException("The time to pay this order is over");
+        if (order.TourSchedule.IsStarted(now)) throw new ConflictException("Tour schedule is already started");
+
+        var amount = Money.RoundToDong(order.NetCost());
+        if (amount > int.MaxValue) throw new BadRequestException("The order is too expensive for an online payment");
+
+        if (amount > 0)
         {
-            items.Add(new ItemData(MapTicketKindToVietnamese(item.TicketType.TicketKind), item.Quantity, (int)item.GrossCost));
+            context.Payments.Add(new PaymentEntity(order.Id, null, amount));
+        }
+        else
+        {
+            context.Payments.Add(PaymentEntity.Free(order.Id));
+            order.Purchase();
         }
 
-        var paymentData = new PaymentData(
-            order.RefCode,
-            (int)order.NetCost(),
-            $"DTP Payment",
-            items,
-            uriResponse.CancelUrl,
-            uriResponse.ReturnUrl,
-            null,
-            order.Name,
-            order.Email,
-            order.PhoneNumber,
-            null,
-            ((DateTimeOffset)order.OverBookingTime()).ToUnixTimeSeconds()
-        );
-
-        var createPayment = await payOs.createPaymentLink(paymentData);
-        return createPayment;
+        await context.SaveChangesAsync(cancellationToken);
+        return order;
     }
 
+    private async Task<PaymentLink> CreateLinkAsync(TourBooking order, UriResponse uriResponse)
+    {
+        try
+        {
+            return await gateway.CreateLinkAsync(new PaymentLinkRequest(
+                order.RefCode,
+                Money.RoundToDong(order.NetCost()),
+                order.Tickets
+                    .Select(x => new PaymentLinkItem(MapTicketKindToVietnamese(x.TicketType.TicketKind), x.Quantity, x.GrossCost))
+                    .ToList(),
+                uriResponse.ReturnUrl,
+                uriResponse.CancelUrl,
+                order.Name,
+                order.Email,
+                order.PhoneNumber,
+                order.OverBookingTime()));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "PayOS did not create a link for order {OrderCode}", order.RefCode);
+
+            // After a timeout the link may exist all the same
+            await TryCancelLinkAsync(order.RefCode);
+            await unitOfWork.ExecuteAsync(() => ReleaseAsync(order.Id));
+            throw new BadRequestException("The payment could not be started. Please try again later.");
+        }
+    }
+
+    private async Task AssignLinkAsync(Guid bookingId, PaymentLink link)
+    {
+        var payment = await LockPaymentAsync(bookingId);
+
+        // Cancelled while PayOS created the link
+        if (payment is null || payment.Status == PaymentStatus.Canceled)
+        {
+            throw new ConflictException("The order was cancelled");
+        }
+
+        payment.AssignLink(link.Id);
+        await context.SaveChangesAsync(CancellationToken.None);
+    }
+
+    private async Task ReleaseAsync(Guid bookingId)
+    {
+        var payment = await LockPaymentAsync(bookingId);
+        if (payment is null || !payment.IsPending()) return;
+
+        var order = await context.TourBookings.SingleAsync(x => x.Id == bookingId);
+        order.PaymentNotStarted();
+        context.Payments.Remove(payment);
+        await context.SaveChangesAsync(CancellationToken.None);
+    }
+
+    private async Task<PaymentEntity?> LockPaymentAsync(Guid bookingId)
+    {
+        await unitOfWork.LockBookingsAsync([bookingId]);
+        await unitOfWork.LockPaymentsAsync([bookingId]);
+        return await context.Payments.FirstOrDefaultAsync(x => x.BookingId == bookingId);
+    }
+
+    private async Task TryCancelLinkAsync(long orderCode)
+    {
+        try
+        {
+            await gateway.CancelLinkAsync(orderCode, "Payment was not started");
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "The payment link of order {OrderCode} could not be cancelled", orderCode);
+        }
+    }
 
     private string MapTicketKindToVietnamese(TicketKind kind)
     {

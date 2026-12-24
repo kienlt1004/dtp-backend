@@ -50,8 +50,12 @@ namespace Application.Features.Tour.Queries
                 .Where(td => td.TourId == request.TourId)
                 .ToListAsync(cancellationToken);
 
-            // Tải tất cả ImageUrls vào bộ nhớ
-            var imageUrls = await _context.ImageUrls.ToListAsync(cancellationToken);
+            // Chỉ tải ảnh của các điểm đến này
+            var imageUrls = (await _context.TourDestinations
+                    .Where(td => td.TourId == request.TourId)
+                    .Join(_context.ImageUrls, td => td.Id, i => i.RefId, (td, i) => new { i.RefId, i.Url })
+                    .ToListAsync(cancellationToken))
+                .ToLookup(i => i.RefId, i => i.Url);
 
             var dtoList = tourDestinations.Select(td => new TourDestinationDto(
                 Id: td.Id,
@@ -67,7 +71,7 @@ namespace Application.Features.Tour.Queries
                 EndTime: td.EndTime,
                 SortOrder: td.SortOrder,
                 SortOrderByDate: td.SortOrderByDate,
-                img: imageUrls.Where(i => i.RefId == td.Id).Select(i => i.Url).ToList()
+                img: imageUrls[td.Id].ToList()
             )).ToList();
 
             return ApiResponse<List<TourDestinationDto>>.SuccessResult(dtoList, "Tour destinations retrieved successfully");

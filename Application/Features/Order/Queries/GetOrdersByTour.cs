@@ -2,6 +2,7 @@
 using Application.Contracts;
 using Application.Contracts.Persistence;
 using Application.Features.Order.Dto;
+using Domain.Common;
 using Domain.Enum;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -37,7 +38,7 @@ public class GetOrdersByTourHandler(
                     Email = x.Email,
                     TourName = tour.Title,
                     TourScheduleId = x.TourScheduleId,
-                    OrderDate = x.CreatedAt,
+                    OrderDate = VietnamTime.FromUtc(x.CreatedAt),
                     TourDate = x.TourSchedule.OpenDate ?? DateTime.MinValue,
                     DiscountAmount = x.DiscountAmount,
                     GrossCost = x.Tickets.Sum(t => t.GrossCost * t.Quantity),

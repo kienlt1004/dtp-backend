@@ -1,7 +1,6 @@
 using Application.Contracts.Caching;
 using Domain.Constants;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Domain.DataModel;
 using Infrastructure.Contexts;
 using Microsoft.AspNetCore.Authorization;
@@ -32,16 +31,7 @@ public class SystemController(DtpDbContext context, ISystemSettingService servic
     [Authorize(Roles = ApplicationRole.ADMIN)]
     public async Task<IActionResult> PutSystemSetting(SystemSettingRequest requests)
     {
-        var oldSetting = await context.SystemSetting.FirstOrDefaultAsync(x => x.Id == requests.Id);
-        if (oldSetting is not null)
-        {
-            oldSetting.SettingValue = requests.SettingValue;
-            context.SystemSetting.Update(oldSetting);
-            await context.SaveChangesAsync();
-            await service.UpdateSettingAsync(oldSetting);
-            return NoContent();
-        }
-        return BadRequest();
+        return await service.UpdateValueAsync(requests.Id, requests.SettingValue) ? NoContent() : BadRequest();
     }
 
     private string MapSettingCodeToVn(SettingCode settingCode)
@@ -58,7 +48,7 @@ public class SystemController(DtpDbContext context, ISystemSettingService servic
         return settingKey switch
         {
             SettingKey.FreeCancellationPeriod => "Thời gian(date) miễn phí hoàn tiền",
-            SettingKey.CancelFee => "Phần trăm hoàn tiền chịu phí",
+            SettingKey.CancelFee => "Phần trăm phí hủy khách phải chịu",
             SettingKey.NonRefundablePeriod => "Thời gian(date) không hoàn tiền(truớc ngày bắt đầu tour)",
             _ => string.Empty
         };

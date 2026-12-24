@@ -19,6 +19,18 @@ public abstract class BaseController : ODataController
             });
         }
 
+        if (result.StatusCode >= StatusCodes.Status500InternalServerError)
+        {
+            return StatusCode(result.StatusCode, new
+            {
+                success = false,
+                message = result.Message ?? "An error occurred",
+                data = (T?)default,
+                error = result.Errors,
+                traceId = ExceptionExtensions.CurrentTraceId ?? HttpContext.TraceIdentifier
+            });
+        }
+
         return StatusCode(result.StatusCode, new
         {
             success = false,

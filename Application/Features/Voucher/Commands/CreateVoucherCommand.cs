@@ -1,18 +1,19 @@
 using System.ComponentModel.DataAnnotations;
 using Application.Contracts.Persistence;
+using Domain.Common;
 using MediatR;
+using Microsoft.Extensions.DependencyInjection;
 using VoucherEntity = Domain.ValueObject.Voucher;
 
 namespace Application.Features.Voucher.Commands;
 public class FutureDateAttribute : ValidationAttribute
 {
-    public override bool IsValid(object? value)
+    protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
     {
-        if (value is DateTime date)
-        {
-            return date > DateTime.Now;
-        }
-        return false;
+        var now = validationContext.GetRequiredService<TimeProvider>().GetUtcNow().ToVietnamTime();
+        return value is DateTime date && date > now
+            ? ValidationResult.Success
+            : new ValidationResult(FormatErrorMessage(validationContext.DisplayName), [validationContext.MemberName!]);
     }
 }
 public record CreateVoucherCommand : IRequest<Guid>
@@ -36,7 +37,7 @@ public record CreateVoucherCommand : IRequest<Guid>
     public string? Description { get; set; }
 }
 
-public class CreateVoucherCommandHandler(IDtpDbContext context) : IRequestHandler<CreateVoucherCommand, Guid>
+public class CreateVoucherCommandHandler(IDtpDbContext context, TimeProvider clock) : IRequestHandler<CreateVoucherCommand, Guid>
 {
     public async Task<Guid> Handle(CreateVoucherCommand request, CancellationToken cancellationToken)
     {
@@ -45,7 +46,8 @@ public class CreateVoucherCommandHandler(IDtpDbContext context) : IRequestHandle
             request.Percent, 
             request.ExpiryDate, 
             request.Quantity,
-            request.Description);
+            request.Description,
+            clock.GetUtcNow());
         
         context.Voucher.Add(voucher);
         await context.SaveChangesAsync(cancellationToken);
