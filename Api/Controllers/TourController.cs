@@ -118,6 +118,17 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
         var response = await mediator.Send(updatedCommand);
         return HandleServiceResult(response);
     }
+
+    /// <summary>The id is that of the schedule, not of the tour.</summary>
+    [HttpPut("schedule/{id}/capacity")]
+    [Authorize(Policy = ApplicationConst.HighLevelPermission)]
+    public async Task<IActionResult> UpdateScheduleCapacity(Guid id, [FromBody] UpdateScheduleCapacityCommand command)
+    {
+        var updatedCommand = command with { ScheduleId = id };
+        var response = await mediator.Send(updatedCommand);
+        return HandleServiceResult(response);
+    }
+
     [HttpGet("tourinfor/{id}")]
     public async Task<IActionResult> GetTourInforByTourID(Guid id)
     {

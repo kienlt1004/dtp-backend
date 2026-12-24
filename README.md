@@ -261,6 +261,9 @@ and links that were sent before stop working.
   the amount that was asked for. An unpaid deposit expires after an hour, and its link is cancelled.
 - **Order codes.** Every booking and deposit takes its code from the table `OrderCodes`, so no code means two things. A
   reported transfer belongs to whichever of them was saved with its code. Unknown codes are logged and answered with `200`.
+- **Taken seats** are the tickets of every booking that is not cancelled, paid or not. `TakenSeats` is the only definition,
+  and everything that sells, shows or limits seats uses it. The number is counted, never stored. Before deciding something
+  with it, lock the tickets of the schedule.
 - **Unpaid orders** are cancelled after one hour and free their seats and voucher.
 - **Refunds.** A customer gets what the refund settings say. When the company or an admin closes a tour, deletes a schedule
   or deletes a company, customers get everything back. Paid bookings of a tour that already started are not cancelled then.
@@ -393,6 +396,29 @@ combined with "and":
 **`GET /api/tour/filters`** (new) needs no login. `data` has the `destinations` and `categories` for the search, each with `id`
 and `name` and sorted by name. It has only those that are not deleted and belong to a tour that is not deleted, of a licensed
 company. Dates and free seats are not checked, so **a filter from this list can still give an empty search**.
+
+### Capacity of departures
+A capacity counts tickets of one type on one departure, not people. It is from 1 to 10,000.
+
+- **`POST /api/tour`**: each entry of `tickets` has the optional field `capacity`, and the request has one for all tickets
+  without their own. With neither it is 100, as before.
+- **`POST /api/tour/addschedule/{id}`** has the optional fields `ticketCapacities`, a list of
+  `{"ticketTypeId": "...", "capacity": 40}`, and `capacity` for all ticket types that are not in it. With neither it is 100.
+  Days that already have a departure are skipped as before, and keep their capacity.
+- **`PUT /api/tour/schedule/{id}/capacity`** (new) changes one departure. It is for admins, and operators and managers of the
+  company. **`{id}` is the id of the schedule** (`tourScheduleId`), not of the tour.
+  - Request: `{"ticketCapacities": [{"ticketTypeId": "...", "capacity": 40}]}`. Ticket types that are not named stay the same.
+    When one is refused, none is changed.
+  - `data` has `tourScheduleId` and `tickets` with all types of the departure: `ticketTypeId`, `ticketKind`, `capacity`,
+    `takenTicket` and `availableTicket`.
+  - `400`: no ticket type, one that is named twice, or a capacity out of range. `403`: the tour of another company. `404`: an
+    unknown or deleted schedule, or a ticket type that it does not have.
+  - `409`: the departure has started, or more tickets are taken. The message then says how many, for example
+    `5 tickets of type Adult are already taken`.
+  - It also works for a closed tour, because that can be opened again.
+- **`GET /api/tour/scheduleticket/{id}`** has the new field `capacity`. `availableTicket` now also subtracts orders that are
+  not being paid yet, as `POST /api/order` always did, so it can be lower than before. It is never negative.
+- Every change of a capacity is logged with the user, the old and the new value.
 
 ### Status codes
 | Status | Meaning |
@@ -548,6 +574,8 @@ for a missing, wrong or used code and for a user without OTP, `429` after 5 wron
 | `GET`  | `/api/tour/search` | Tours that can be booked, with filters and pages |
 | `GET`  | `/api/tour/filters` | Destinations and categories for the search |
 | `GET`  | `/api/tour/{id}` | One tour |
+| `GET`  | `/api/tour/scheduleticket/{id}` | Prices, capacities and free seats of a tour from tomorrow on |
+| `PUT`  | `/api/tour/schedule/{id}/capacity` | Change the capacity of one departure |
 
 ### Reports
 | Method | Endpoint | Description |

@@ -6,6 +6,7 @@ using Domain.Common;
 using Domain.DataModel;
 using Domain.Entities;
 using Domain.Enum;
+using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -29,7 +30,8 @@ namespace Application.Features.Tour.Commands
     public record TicketToAdd(
         decimal DefaultNetCost,
         int MinimumPurchaseQuantity,
-        int TicketKind
+        int TicketKind,
+        int? Capacity = null // số vé mỗi lịch, để trống thì dùng Capacity của cả request
     );
 
     public record DestinationActivityToAdd(
@@ -51,8 +53,18 @@ namespace Application.Features.Tour.Commands
         List<string>? Img,
         string About,
         string? Include = null,
-        string? Pickinfor = null
+        string? Pickinfor = null,
+        int? Capacity = null // cho các loại vé không có Capacity riêng, để trống thì dùng mặc định
     ) : IRequest<ApiResponse<TourResponse>>;
+
+    public class CreateTourCommandValidator : AbstractValidator<CreateTourCommand>
+    {
+        public CreateTourCommandValidator()
+        {
+            RuleFor(x => x.Capacity).MustBeValidCapacity();
+            RuleForEach(x => x.Tickets).ChildRules(ticket => ticket.RuleFor(x => x.Capacity).MustBeValidCapacity());
+        }
+    }
 
     public class CreateTourHandler : IRequestHandler<CreateTourCommand, ApiResponse<TourResponse>>
     {
@@ -138,6 +150,7 @@ namespace Application.Features.Tour.Commands
                 }
             }
 
+            var capacities = new Dictionary<Guid, int>();
             if (request.Tickets is not null)
             {
                 foreach (var ticket in request.Tickets)
@@ -145,6 +158,7 @@ namespace Application.Features.Tour.Commands
                     var ticketKind = (TicketKind)ticket.TicketKind;
                     var ticketType = new TicketType(ticket.DefaultNetCost, ticket.MinimumPurchaseQuantity, ticketKind, tour.Id);
                     tour.Tickets.Add(ticketType);
+                    capacities[ticketType.Id] = ticket.Capacity ?? request.Capacity ?? TourScheduleTicket.DefaultCapacity;
                 }
             }
 
@@ -171,7 +185,7 @@ namespace Application.Features.Tour.Commands
 
                 foreach (var ticketType in tour.Tickets)
                 {
-                    var scheduleTicket = new TourScheduleTicket(ticketType.DefaultNetCost, 100, ticketType.Id, schedule.Id);
+                    var scheduleTicket = new TourScheduleTicket(ticketType.DefaultNetCost, capacities[ticketType.Id], ticketType.Id, schedule.Id);
                     schedule.AddTicket(scheduleTicket);
                 }
 

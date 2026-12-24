@@ -1,5 +1,6 @@
 using Application.Common;
 using Application.Contracts.Persistence;
+using Application.Extensions;
 using Domain.Common;
 using Domain.Enum;
 using MediatR;
@@ -13,7 +14,8 @@ namespace Application.Features.Tour.Queries
         TicketKind TicketKind,
         decimal NetCost,
         int AvailableTicket,
-        Guid TourScheduleId
+        Guid TourScheduleId,
+        int Capacity
     );
 
     // DTO nhóm theo ngày: chứa ngày và danh sách vé lịch trình trong ngày đó
@@ -44,34 +46,14 @@ namespace Application.Features.Tour.Queries
         {
             var tomorrow = _clock.GetUtcNow().ToVietnamTime().Date.AddDays(1);
 
-            // 1) Tính tổng số vé đã đặt (Paid) cho mỗi cặp (TourScheduleId, TicketTypeId)
-            var bookingSums = await _context.TourBookings
+            // 1) Tính tổng số vé đã giữ chỗ cho mỗi cặp (TourScheduleId, TicketTypeId), cùng cách đếm với lúc đặt vé
+            var bookedDict = await _context.TourBookings
                 .Where(b =>
-    (b.Status == BookingStatus.Paid
-     || b.Status == BookingStatus.AwaitingPayment)
-    && b.TourSchedule.TourId == request.TourId
+    b.TourSchedule.TourId == request.TourId
     && b.TourSchedule.OpenDate.HasValue
     && b.TourSchedule.OpenDate.Value.Date >= tomorrow
 )
-
-                .SelectMany(b => b.Tickets, (b, t) => new
-                {
-                    b.TourScheduleId,
-                    t.TicketTypeId,
-                    t.Quantity
-                })
-                .GroupBy(x => new { x.TourScheduleId, x.TicketTypeId })
-                .Select(g => new
-                {
-                    TourScheduleId = g.Key.TourScheduleId,
-                    TicketTypeId = g.Key.TicketTypeId,
-                    OrderedQty = g.Sum(x => x.Quantity)
-                })
-                .ToListAsync(cancellationToken);
-
-            // Chuyển thành dictionary để lookup nhanh
-            var bookedDict = bookingSums
-                .ToDictionary(x => (x.TourScheduleId, x.TicketTypeId), x => x.OrderedQty);
+                .CountTakenSeatsAsync(cancellationToken);
 
             // 2) Lấy tất cả TourScheduleTicket cần thiết (1 call)
             var tickets = await _context.TourScheduleTicket
@@ -92,17 +74,16 @@ namespace Application.Features.Tour.Queries
                     Day: g.Key,
                     TicketSchedules: g.Select(tst =>
                     {
-                        // tính available = Capacity - số đã đặt
-                        var key = (tst.TourScheduleId, tst.TicketTypeId);
-                        var ordered = bookedDict.TryGetValue(key, out var qty) ? qty : 0;
-                        var available = tst.Capacity - ordered;
+                        // tính available = Capacity - số đã đặt, không bao giờ âm
+                        tst.CalAvailableTicket(bookedDict.GetValueOrDefault((tst.TourScheduleId, tst.TicketTypeId)));
 
                         return new TicketTypeScheduleDto(
                             TicketTypeId: tst.TicketTypeId,
                             TicketKind: tst.TicketType.TicketKind,
                             NetCost: tst.NetCost,
-                            AvailableTicket: available,
-                            TourScheduleId: tst.TourScheduleId
+                            AvailableTicket: tst.AvailableTicket,
+                            TourScheduleId: tst.TourScheduleId,
+                            Capacity: tst.Capacity
                         );
                     }).ToList()
                 ))

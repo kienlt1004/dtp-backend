@@ -4,6 +4,11 @@ namespace Domain.Entities;
 
 public class TourScheduleTicket : SoftDeleteEntity
 {
+    /// <summary>For requests that name no capacity.</summary>
+    public const int DefaultCapacity = 100;
+
+    public const int MaxCapacity = 10_000;
+
     public decimal NetCost { get; private set; }
 
     public int AvailableTicket { get; private set; }
@@ -28,8 +33,14 @@ public class TourScheduleTicket : SoftDeleteEntity
         IsDeleted = isDeleted;
     }
 
+    /// <summary>Never below zero, even if more was sold than there is room for.</summary>
     public void CalAvailableTicket(int orderedTickets)
     {
-        AvailableTicket = Capacity - orderedTickets;
+        AvailableTicket = Math.Max(0, Capacity - orderedTickets);
+    }
+
+    public void ChangeCapacity(int capacity)
+    {
+        Capacity = capacity;
     }
 }

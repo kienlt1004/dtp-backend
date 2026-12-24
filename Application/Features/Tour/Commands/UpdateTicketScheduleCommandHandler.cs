@@ -1,9 +1,11 @@
 ﻿using Application.Common;
 using Application.Contracts;
 using Application.Contracts.Persistence;
+using Application.Extensions;
 using Domain.Enum;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -30,10 +32,12 @@ namespace Application.Features.Tour.Commands
         private readonly IDtpDbContext _context;
         private readonly IUserContextService _userContextService;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ILogger<UpdateTicketScheduleByTicketKindHandler> _logger;
 
         public UpdateTicketScheduleByTicketKindHandler(IDtpDbContext context, IUserContextService userContextService,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork, ILogger<UpdateTicketScheduleByTicketKindHandler> logger)
         {
+            _logger = logger;
             _context = context;
             _unitOfWork = unitOfWork;
             _userContextService = userContextService;
@@ -79,13 +83,10 @@ namespace Application.Features.Tour.Commands
                 .Where(tt => tt.TourId == request.TourId)
                 .ToListAsync(cancellationToken);
 
-            var soldTickets = (await _context.TourBookings
-                    .Where(b => scheduleIds.Contains(b.TourScheduleId) && b.Status != BookingStatus.Cancelled)
-                    .SelectMany(b => b.Tickets, (b, t) => new { b.TourScheduleId, t.TicketTypeId, t.Quantity })
-                    .GroupBy(x => new { x.TourScheduleId, x.TicketTypeId })
-                    .Select(g => new { g.Key.TourScheduleId, g.Key.TicketTypeId, Quantity = g.Sum(x => x.Quantity) })
-                    .ToListAsync(cancellationToken))
-                .ToDictionary(x => (x.TourScheduleId, x.TicketTypeId), x => x.Quantity);
+            var soldTickets = await _context.TourBookings
+                .Where(b => scheduleIds.Contains(b.TourScheduleId))
+                .CountTakenSeatsAsync(cancellationToken);
+            var userId = _userContextService.GetCurrentUserId();
 
             // Với mỗi thông tin cập nhật của loại vé trong command, cập nhật các vé lịch trình tương ứng
             foreach (var updateInfo in request.TicketKindUpdates)
@@ -113,7 +114,7 @@ namespace Application.Features.Tour.Commands
                                 $"{sold} tickets are already sold for {scheduleTicket.TourSchedule.OpenDate:yyyy-MM-dd}");
                         }
 
-                        dbContext.Entry(scheduleTicket).Property("Capacity").CurrentValue = updateInfo.NewAvailableTicket.Value;
+                        _unitOfWork.ChangeCapacity(scheduleTicket, updateInfo.NewAvailableTicket.Value, userId, _logger);
                     }
                 }
 

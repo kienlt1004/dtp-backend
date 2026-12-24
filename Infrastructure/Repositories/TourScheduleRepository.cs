@@ -1,7 +1,6 @@
 ﻿using Application.Contracts.Persistence;
 using Application.Extensions;
 using Domain.Entities;
-using Domain.Enum;
 using Infrastructure.Contexts;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,10 +24,10 @@ public class TourScheduleRepository(DtpDbContext context) : ITourScheduleReposit
 
         if (tourSchedule is not null)
         {
-            return MapAvailableTourScheduleTickets(tourSchedule);
+            await CountAvailableTicketsAsync([tourSchedule]);
         }
 
-        return null;
+        return tourSchedule;
     }
 
     public Task<IEnumerable<TourSchedule>> GetTourSchedulesByTourIdAsync(Guid tourId)
@@ -45,31 +44,18 @@ public class TourScheduleRepository(DtpDbContext context) : ITourScheduleReposit
             .AsSplitQuery()
             .IsDeleted(false).Where(t => tourScheduleIds.Contains(t.Id)).ToListAsync();
 
-        return tourSchedule.Select(MapAvailableTourScheduleTickets);
+        await CountAvailableTicketsAsync(tourSchedule);
+        return tourSchedule;
     }
 
-    private TourSchedule MapAvailableTourScheduleTickets(TourSchedule tourSchedule)
+    private async Task CountAvailableTicketsAsync(List<TourSchedule> tourSchedules)
     {
-        var tourScheduleTicket = tourSchedule.TourScheduleTickets;
+        var scheduleIds = tourSchedules.Select(x => x.Id).ToList();
+        var taken = await context.TourBookings.Where(x => scheduleIds.Contains(x.TourScheduleId)).CountTakenSeatsAsync();
 
-        var tickets = context.TourBookings.Include(x => x.Tickets)
-            .Where(b => b.TourScheduleId == tourSchedule.Id && b.Status != BookingStatus.Cancelled)
-            .SelectMany(x => x.Tickets).ToList();
-
-        _ = tourScheduleTicket.GroupJoin(tickets,
-                t => t.TicketTypeId,
-                o => o.TicketTypeId,
-                (dailyTicket, orderedTicket) => new
-                {
-                    DailyTicket = dailyTicket,
-                    OrderedTicket = orderedTicket.Sum(ticket => ticket.Quantity)
-                })
-            .Select(x =>
-            {
-                x.DailyTicket.CalAvailableTicket(x.OrderedTicket);
-                return x.DailyTicket;
-            }).ToList();
-
-        return tourSchedule;
+        foreach (var ticket in tourSchedules.SelectMany(x => x.TourScheduleTickets))
+        {
+            ticket.CalAvailableTicket(taken.GetValueOrDefault((ticket.TourScheduleId, ticket.TicketTypeId)));
+        }
     }
 }

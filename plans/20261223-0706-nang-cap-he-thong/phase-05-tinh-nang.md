@@ -31,7 +31,7 @@ Hoàn thiện các tính năng dang dở và mở rộng tìm kiếm, thông bá
 - [x] **5.4 Báo cáo theo kỳ** (`feat/reports`)
   - Khoảng ngày tùy chọn, doanh thu, hoa hồng, hoàn tiền, xuất CSV. Không truyền ngày thì giữ kết quả tháng hiện tại.
   - Xong khi: tổng khớp bảng `Settlement` và giao dịch ví.
-- [ ] **5.5 Sức chứa theo lịch** (`feat/schedule-capacity`)
+- [x] **5.5 Sức chứa theo lịch** (`feat/schedule-capacity`)
   - Thay số 100 viết cứng trong `CreateToursCommandHandler.cs`, `AddScheduleCommandHandler.cs`; mặc định 100 khi client cũ không gửi.
 - [ ] **5.6 Từ chối hồ sơ công ty** (`feat/company-review`)
   - `GrantLicense.cs`: lưu trạng thái và lý do, thông báo cho công ty, cho phép nộp lại.

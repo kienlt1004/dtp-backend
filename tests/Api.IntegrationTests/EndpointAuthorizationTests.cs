@@ -56,6 +56,7 @@ public class EndpointAuthorizationTests(ApiFixture fixture)
         ["DELETE api/tour/tourschedule/{id}"] = OnlyTourist,
         ["POST api/tour/addschedule/{id}"] = OnlyTourist,
         ["PUT api/tour/scheduleticket/{id}"] = OnlyTourist,
+        ["PUT api/tour/schedule/{id}/capacity"] = OnlyTourist,
         ["PUT api/tour/closetour/{id}"] = OnlyTourist,
 
         // Limited to the caller's own data by the handlers, see the tests of each area
