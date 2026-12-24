@@ -44,7 +44,7 @@ public class PerformanceBenchmark(ApiFixture fixture)
     private sealed record Candidate(string Table, string Columns, string? Prepare, string? Undo, bool Keep,
         params string[] Scenarios);
 
-    // To repeat it, first take the index out of the migrations
+    // First take the indexes on ImageUrls and VoucherCode out of the migrations, or it fails at VoucherCode
     private static readonly Candidate[] Candidates =
     [
         new("ImageUrls", "`RefId`", null, null, true, "Tour list, all", "Tour list, 20 newest", "Tour detail", "Ratings of a tour", "Own orders"),
@@ -55,7 +55,9 @@ public class PerformanceBenchmark(ApiFixture fixture)
         new("Voucher", "`Code`", "ALTER TABLE `Voucher` MODIFY `Code` varchar(50) NOT NULL",
             "ALTER TABLE `Voucher` MODIFY `Code` longtext NOT NULL", false, "Voucher by code"),
         new("TourBookings", "`VoucherCode`, `Status`", "ALTER TABLE `TourBookings` MODIFY `VoucherCode` varchar(50) NULL",
-            "ALTER TABLE `TourBookings` MODIFY `VoucherCode` longtext NULL", false, "Voucher by code")
+            "ALTER TABLE `TourBookings` MODIFY `VoucherCode` longtext NULL", false, "Voucher by code"),
+        new("Tickets", "`TourBookingId`, `TicketTypeId`, `Quantity`", null, null, false, "Search, no filter", "Search, cheapest"),
+        new("TourSchedules", "`TourId`, `OpenDate`", null, null, false, "Search, no filter", "Search, cheapest")
     ];
 
     [BenchmarkFact]
@@ -73,6 +75,7 @@ public class PerformanceBenchmark(ApiFixture fixture)
         _output.AppendLine($"Seeded in {watch.Elapsed.TotalSeconds:0} s").AppendLine();
 
         var tourId = Id("tour", 1);
+        var from = fixture.Clock.VietnamToday.AddDays(3);
         Scenario[] scenarios =
         [
             // Only visitors who are not logged in get cached answers
@@ -97,7 +100,14 @@ public class PerformanceBenchmark(ApiFixture fixture)
             new("Companies, cached", admin, "/api/company"),
             new("Own orders", tourist, "/api/order"),
             new("Orders of a tour", owner, $"/api/order/tour/{Id("tour", 30)}"),
-            new("Voucher by code", anonymous, "/api/voucher/BENCH7")
+            new("Voucher by code", anonymous, "/api/voucher/BENCH7"),
+            new("Search, no filter", anonymous, "/api/tour/search"),
+            new("Search, no filter, page 25", anonymous, "/api/tour/search?page=25"),
+            new("Search, keyword", anonymous, "/api/tour/search?keyword=destination 7"),
+            new("Search, dates, people, price, rating", anonymous, $"/api/tour/search?keyword=tour&fromDate={from:yyyy-MM-dd}&toDate={from.AddDays(14):yyyy-MM-dd}&people=4&minPrice=50000&maxPrice=200000&minRating=1.5&destinationIds={Id("destination", 7)}&destinationIds={Id("destination", 8)}&sort=priceAscending"),
+            new("Search, best rated", anonymous, "/api/tour/search?sort=rating"),
+            new("Search, cheapest", anonymous, "/api/tour/search?sort=priceAscending"),
+            new("Search, soonest, page of 100", anonymous, "/api/tour/search?sort=soonestDeparture&pageSize=100")
         ];
 
         _output.AppendLine("| Endpoint | Queries | p50 ms | p95 ms | Requests | KB |");

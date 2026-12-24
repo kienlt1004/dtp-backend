@@ -128,3 +128,44 @@ The gain is measurable: 291 to 12 ms for the whole tour list, 25 to 2 ms for 20 
 - The admin report reads every paid booking for the top tours (about 130 of 155 ms). It grows with the number of bookings. A period
   for the top tours, or a table with totals, would solve it, but changes what the report shows.
 - `GET /api/tour` without `$top` sends 889 KB for 600 tours. Above 1 MB it is no longer cached.
+
+## Tour search (phase 5.2)
+`GET /api/tour/search`, measured on 2026-12-24 with the same data, of which 3,000 departures of 600 tours can be booked. The
+laptop was busy, so times vary by a factor of two and more between runs.
+
+| Endpoint | Queries | p50 ms | p95 ms | Requests | KB |
+|---|---|---|---|---|---|
+| Search, no filter | 4 | 108.3 | 161.8 | 21 | 9 |
+| Search, no filter, page 25 | 4 | 102.0 | 127.7 | 24 | 9 |
+| Search, keyword | 4 | 270.3 | 502.2 | 9 | 9 |
+| Search, dates, people, price, rating | 4 | 169.8 | 282.5 | 13 | 9 |
+| Search, best rated | 4 | 130.6 | 226.6 | 18 | 9 |
+| Search, cheapest | 4 | 402.7 | 500.6 | 6 | 9 |
+| Search, soonest, page of 100 | 4 | 707.0 | 788.2 | 5 | 46 |
+
+- **Four queries**, whatever is found: the number of matches, the ids of the page, the price and next date of these tours,
+  and everything else about them.
+- **The free seats cost the most**, about 30 microseconds for each ticket kind of a departure. The first version worked them out for all
+  departures twice, and took about 420 ms without a filter. Now a tour is a match as soon as one departure fits, so only sorting by price
+  or departure needs all of them.
+- **More departures**: with 90 daily departures for each tour in addition (57,000 in total), the search without a filter took 157 ms,
+  sorted by price 1,186 ms and sorted by departure with 100 tours 1,275 ms. If that gets too slow, the free seats have to be
+  stored with the schedule.
+- **Keywords** need no FULLTEXT index. The words are compared with the names of 600 tours, which is a small part of the time,
+  and FULLTEXT would not find parts of words.
+- **`đ`**: the columns have the collation `utf8mb4_0900_ai_ci`, for which `đ` equals `d`, `ơ` equals `o` and `ẵ` equals `a`. This is
+  not so for `utf8mb4_general_ci` (`đ`) and `utf8mb4_vi_0900_ai_ci` (`ă`).
+- **Sorting by the number of bookings** was left out: it would read all bookings, like the top tours of the admin report.
+
+| Index | | Endpoint | p50 ms | p95 ms |
+|---|---|---|---|---|
+| Tickets(TourBookingId, TicketTypeId, Quantity) | without | Search, no filter | 107.9 | 129.1 |
+| Tickets(TourBookingId, TicketTypeId, Quantity) | with | Search, no filter | 137.0 | 214.9 |
+| Tickets(TourBookingId, TicketTypeId, Quantity) | without | Search, cheapest | 260.1 | 476.3 |
+| Tickets(TourBookingId, TicketTypeId, Quantity) | with | Search, cheapest | 327.1 | 356.0 |
+| TourSchedules(TourId, OpenDate) | without | Search, no filter | 107.2 | 138.3 |
+| TourSchedules(TourId, OpenDate) | with | Search, no filter | 93.0 | 112.2 |
+| TourSchedules(TourId, OpenDate) | without | Search, cheapest | 314.7 | 587.4 |
+| TourSchedules(TourId, OpenDate) | with | Search, cheapest | 251.7 | 466.7 |
+
+Both were dropped: the differences are within the noise.
