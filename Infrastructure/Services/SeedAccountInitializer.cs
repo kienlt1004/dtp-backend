@@ -64,14 +64,14 @@ public class SeedAccountInitializer(
         if (newHash is null)
         {
             logger.LogWarning(
-                "Seeded account {UserName} is LOCKED because its default password is public. " +
+                "Seeded account {UserId} is LOCKED because its default password is public. " +
                 "Set {ConfigurationKey} and restart to give it a new password",
-                user.UserName, passwordKey);
+                user.Id, passwordKey);
         }
         else
         {
-            logger.LogInformation("Seeded account {UserName} now uses the password from {ConfigurationKey}",
-                user.UserName, passwordKey);
+            logger.LogInformation("Seeded account {UserId} now uses the password from {ConfigurationKey}",
+                user.Id, passwordKey);
         }
     }
 

@@ -22,6 +22,7 @@ public class SettleBookingHandler(
     IUnitOfWork unitOfWork,
     IUserRepository userRepository,
     WalletLedger ledger,
+    TimeProvider clock,
     ILogger<SettleBookingHandler> logger) : IRequestHandler<SettleBooking, bool>
 {
     public Task<bool> Handle(SettleBooking request, CancellationToken cancellationToken) =>
@@ -36,8 +37,9 @@ public class SettleBookingHandler(
             .ThenInclude(x => x.Tour)
             .FirstOrDefaultAsync(x => x.Id == bookingId, cancellationToken);
 
+        var now = clock.GetUtcNow();
         // Another run or a cancellation may have been faster
-        if (booking is null || !booking.IsPaid() || !booking.TourSchedule.IsAfterEndDate(SettleBooking.DaysAfterEnd))
+        if (booking is null || !booking.IsPaid() || !booking.TourSchedule.IsAfterEndDate(SettleBooking.DaysAfterEnd, now))
         {
             return false;
         }
@@ -53,7 +55,7 @@ public class SettleBookingHandler(
             .FirstOrDefaultAsync(x => x.Id == tour.CompanyId, cancellationToken);
         if (company is null) return Skip(bookingId, "the tour has no company");
 
-        var settlement = new Settlement(bookingId, payment.NetCost, company.CommissionRate);
+        var settlement = new Settlement(bookingId, payment.NetCost, company.CommissionRate, now);
         if (settlement.Amount > 0)
         {
             var receiverWalletId = await userRepository.GetOperatorWalletIdAsync(company.Id);

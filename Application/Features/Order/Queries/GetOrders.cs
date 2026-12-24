@@ -25,11 +25,12 @@ public record OrderResponses
 
 public record GetOrders : IRequest<IEnumerable<OrderResponses>>;
 
-public class GetOrdersHandler(IDtpDbContext context, IUserContextService userService) : IRequestHandler<GetOrders, IEnumerable<OrderResponses>>
+public class GetOrdersHandler(IDtpDbContext context, IUserContextService userService, TimeProvider clock) : IRequestHandler<GetOrders, IEnumerable<OrderResponses>>
 {
     public async Task<IEnumerable<OrderResponses>> Handle(GetOrders request, CancellationToken cancellationToken)
     {
         var userId = userService.GetCurrentUserId()!;
+        var now = clock.GetUtcNow();
         var orders = await context.TourBookings.IsDeleted(false)
             .Include(x => x.TourSchedule)
             .ThenInclude(x => x.Tour)
@@ -48,7 +49,7 @@ public class GetOrdersHandler(IDtpDbContext context, IUserContextService userSer
                     ? context.ImageUrls.FirstOrDefault(image => image.RefId == x.TourSchedule.Tour.Id)!.Url
                     : null,
                 TourDate = x.TourSchedule.OpenDate ?? DateTime.MinValue,
-                CanRating = x.CanRatting() && !context.Ratings.Any(rating =>rating.TourBookingId == x.Id),
+                CanRating = x.CanRatting(now) && !context.Ratings.Any(rating =>rating.TourBookingId == x.Id),
                 OrderTickets = x.Tickets.Select(t => new OrderTicketResponse()
                 {
                     Code = t.Code,

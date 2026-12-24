@@ -1,6 +1,7 @@
 ﻿using Application.Common;
 using Application.Contracts;
 using Application.Contracts.Persistence;
+using Domain.Common;
 using Domain.Enum;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -45,13 +46,15 @@ namespace Application.Features.Tour.Queries
     public class GetOperatorIncomeAnalysisQueryHandler : IRequestHandler<GetOperatorIncomeAnalysisQuery, ApiResponse<OperatorIncomeAnalysisResponse>>
     {
         private readonly IDtpDbContext _context;
+        private readonly TimeProvider _clock;
         private readonly IUserContextService _userContextService;
 
         private readonly ILogger<GetOperatorIncomeAnalysisQueryHandler> _logger;
 
         public GetOperatorIncomeAnalysisQueryHandler(IDtpDbContext context, IUserContextService userContextService,
-            ILogger<GetOperatorIncomeAnalysisQueryHandler> logger)
+            ILogger<GetOperatorIncomeAnalysisQueryHandler> logger, TimeProvider clock)
         {
+            _clock = clock;
             _logger = logger;
             _context = context;
             _userContextService = userContextService;
@@ -66,10 +69,11 @@ namespace Application.Features.Tour.Queries
                 if (!companyId.HasValue || companyId.Value == Guid.Empty)
                     return ApiResponse<OperatorIncomeAnalysisResponse>.Failure("Operator is not associated with any company", 404);
 
-                // Xác định tháng hiện tại
-                var now = DateTime.Now;
+                // Xác định tháng hiện tại theo giờ Việt Nam, CreatedAt được lưu theo UTC
+                var now = _clock.GetUtcNow().ToVietnamTime();
                 var firstDayOfMonth = new DateTime(now.Year, now.Month, 1);
-                var lastDayOfMonth = firstDayOfMonth.AddMonths(1).AddDays(-1);
+                var monthStart = VietnamTime.ToUtc(firstDayOfMonth);
+                var nextMonthStart = VietnamTime.ToUtc(firstDayOfMonth.AddMonths(1));
 
                 // 1. Tính DailySales
                 var bookingsThisMonth = await _context.TourBookings
@@ -79,13 +83,13 @@ namespace Application.Features.Tour.Queries
                     .Where(tb => tb.TourSchedule != null && 
                                 tb.TourSchedule.Tour != null && 
                                 tb.TourSchedule.Tour.CompanyId == companyId.Value &&
-                                tb.CreatedAt >= firstDayOfMonth &&
-                                tb.CreatedAt <= lastDayOfMonth && (tb.Status == BookingStatus.Paid || tb.Status == BookingStatus.Completed))
+                                tb.CreatedAt >= monthStart &&
+                                tb.CreatedAt < nextMonthStart && (tb.Status == BookingStatus.Paid || tb.Status == BookingStatus.Completed))
                     .AsNoTracking()
                     .ToListAsync(cancellationToken);
 
                 var dailySales = bookingsThisMonth
-                    .GroupBy(tb => DateOnly.FromDateTime(tb.CreatedAt))
+                    .GroupBy(tb => DateOnly.FromDateTime(VietnamTime.FromUtc(tb.CreatedAt)))
                     .Select(g => new DailySalesDto(
                         Date: g.Key,
                         TicketsSold: g.Sum(tb => tb.Tickets?.Sum(t => t.Quantity) ?? 0),
@@ -162,7 +166,7 @@ namespace Application.Features.Tour.Queries
             }
             catch (Exception ex)
             {
-                return ApiResponse<OperatorIncomeAnalysisResponse>.FromException(ex, _logger, 500);
+                return ApiResponse<OperatorIncomeAnalysisResponse>.FromException(ex, _logger);
             }
         }
     }

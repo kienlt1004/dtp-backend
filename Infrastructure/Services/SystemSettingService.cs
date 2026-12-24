@@ -1,4 +1,5 @@
 using Application.Contracts.Caching;
+using Domain.Common;
 using Domain.DataModel;
 using Infrastructure.Contexts;
 using Microsoft.EntityFrameworkCore;
@@ -25,8 +26,9 @@ public class SystemSettingService(DtpDbContext dbContext) : ISystemSettingServic
 
     public async Task<bool> UpdateValueAsync(Guid id, long value)
     {
-        var setting = await dbContext.SystemSetting.FirstOrDefaultAsync(x => x.Id == id);
-        if (setting is null || value < 0 || value > MaxValue(setting.SettingKey)) return false;
+        var setting = await dbContext.SystemSetting.FirstOrDefaultAsync(x => x.Id == id)
+                      ?? throw new NotFoundException("System setting not found");
+        if (value < 0 || value > MaxValue(setting.SettingKey)) return false;
 
         setting.SettingValue = value;
         await dbContext.SaveChangesAsync();

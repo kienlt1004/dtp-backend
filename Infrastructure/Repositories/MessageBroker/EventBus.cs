@@ -1,17 +1,21 @@
 using Application.Contracts.EventBus;
-using MassTransit;
+using Application.Contracts.Persistence;
+using Infrastructure.Contexts;
 
 namespace Infrastructure.Repositories.MessageBroker;
 
-public class EventBus : IEventBus
+/// <summary>Only adds the message to the outbox of the current transaction. <see cref="OutboxDispatcher"/> sends it.</summary>
+public class EventBus(DtpDbContext context, IUnitOfWork unitOfWork, OutboxSerializer serializer, OutboxSignal signal)
+    : IEventBus
 {
-    private readonly IPublishEndpoint _publishEndpoint;
-
-    public EventBus(IPublishEndpoint publishEndpoint)
+    public Task PublishAsync<T>(T message, CancellationToken cancellationToken = default) where T : class
     {
-        _publishEndpoint = publishEndpoint;
+        unitOfWork.AfterCommit(() =>
+        {
+            signal.Notify();
+            return Task.CompletedTask;
+        });
+        context.OutboxMessages.Add(serializer.Serialize(message));
+        return Task.CompletedTask;
     }
-
-    public Task PublishAsync<T>(T message, CancellationToken cancellationToken = default) where T : class =>
-        _publishEndpoint.Publish<T>(message, cancellationToken);
 }

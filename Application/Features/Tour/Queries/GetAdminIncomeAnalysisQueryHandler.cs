@@ -1,5 +1,6 @@
 ﻿using Application.Common;
 using Application.Contracts.Persistence;
+using Domain.Common;
 using Domain.Entities;
 using Domain.Enum;
 using MediatR;
@@ -28,11 +29,13 @@ namespace Application.Features.Tour.Queries
     public class GetAdminIncomeAnalysisQueryHandler : IRequestHandler<GetAdminIncomeAnalysisQuery, ApiResponse<AdminIncomeAnalysisResponse>>
     {
         private readonly IDtpDbContext _context;
+        private readonly TimeProvider _clock;
         private readonly ILogger<GetAdminIncomeAnalysisQueryHandler> _logger;
 
         public GetAdminIncomeAnalysisQueryHandler(IDtpDbContext context,
-            ILogger<GetAdminIncomeAnalysisQueryHandler> logger)
+            ILogger<GetAdminIncomeAnalysisQueryHandler> logger, TimeProvider clock)
         {
+            _clock = clock;
             _logger = logger;
             _context = context;
         }
@@ -41,22 +44,23 @@ namespace Application.Features.Tour.Queries
         {
             try
             {
-                // Xác định tháng hiện tại
-                var now = DateTime.Now;
+                // Xác định tháng hiện tại theo giờ Việt Nam, CreatedAt được lưu theo UTC
+                var now = _clock.GetUtcNow().ToVietnamTime();
                 var firstDayOfMonth = new DateTime(now.Year, now.Month, 1);
-                var lastDayOfMonth = firstDayOfMonth.AddMonths(1).AddDays(-1);
+                var monthStart = VietnamTime.ToUtc(firstDayOfMonth);
+                var nextMonthStart = VietnamTime.ToUtc(firstDayOfMonth.AddMonths(1));
 
                 // 1. DailySales: lấy tất cả booking được tạo trong tháng hiện tại.
                 var bookingsThisMonth = await _context.TourBookings
                     .Include(tb => tb.Tickets)
                     .Include(tb => tb.TourSchedule)
                         .ThenInclude(ts => ts.Tour)
-                    .Where(tb => tb.CreatedAt >= firstDayOfMonth && tb.CreatedAt <= lastDayOfMonth&&(tb.Status==BookingStatus.Paid|| tb.Status == BookingStatus.Completed))
+                    .Where(tb => tb.CreatedAt >= monthStart && tb.CreatedAt < nextMonthStart&&(tb.Status==BookingStatus.Paid|| tb.Status == BookingStatus.Completed))
                     .AsNoTracking()
                     .ToListAsync(cancellationToken);
 
                 var dailySales = bookingsThisMonth
-                    .GroupBy(tb => DateOnly.FromDateTime(tb.CreatedAt))
+                    .GroupBy(tb => DateOnly.FromDateTime(VietnamTime.FromUtc(tb.CreatedAt)))
                     .Select(g => new DailySalesDto(
                         Date: g.Key,
                         TicketsSold: g.Sum(tb => tb.Tickets?.Sum(t => t.Quantity) ?? 0),
@@ -129,7 +133,7 @@ namespace Application.Features.Tour.Queries
             }
             catch (Exception ex)
             {
-                return ApiResponse<AdminIncomeAnalysisResponse>.FromException(ex, _logger, 500);
+                return ApiResponse<AdminIncomeAnalysisResponse>.FromException(ex, _logger);
             }
         }
     }

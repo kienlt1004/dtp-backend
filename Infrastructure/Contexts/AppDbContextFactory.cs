@@ -32,7 +32,7 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<DtpDbContext>
         var userContext = new DummyUserContextService();
         var mediator = new Mediator(new ServiceCollection().BuildServiceProvider());
 
-        return new DtpDbContext(options, mediator, userContext, new AuditableEntityInterceptor(userContext));
+        return new DtpDbContext(options, mediator, userContext, new AuditableEntityInterceptor(userContext, TimeProvider.System));
     }
 }
 

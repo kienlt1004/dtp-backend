@@ -19,7 +19,7 @@ public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userMan
     {
         var existCompany = await GetCompanyAsync(id, false);
         if (existCompany is null)
-            throw new BusinessException("Company not found.");
+            throw new NotFoundException("Company not found.");
 
         existCompany.AcceptLicense();
 
@@ -83,11 +83,11 @@ public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userMan
         return await UpdateCompanyAsync(company);
     }
 
-    public async Task<bool> ExistsByNameAsync(string name) =>
-        !await dbContext.Companies.AnyAsync(c => c.Name == name);
+    public async Task<bool> IsNameFreeAsync(string name, Guid? exceptCompanyId = null) =>
+        !await dbContext.Companies.AnyAsync(c => c.Name == name && c.Id != exceptCompanyId);
 
-    public async Task<bool> ExistsByEmailAsync(string gmail) =>
-        !await dbContext.Companies.AnyAsync(c => c.Email == gmail);
+    public async Task<bool> IsEmailFreeAsync(string email, Guid? exceptCompanyId = null) =>
+        !await dbContext.Companies.AnyAsync(c => c.Email == email && c.Id != exceptCompanyId);
 
     public async Task<string> GetNameByIdAsync(Guid id) =>
         await dbContext.Companies
@@ -103,7 +103,7 @@ public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userMan
     private async Task<bool> UpdateCompanyAsync(Company company)
     {
         var existingCompany = await GetCompanyAsync(company.Id, false)
-                              ?? throw new KeyNotFoundException($"Company with ID {company.Id} not found.");
+                              ?? throw new NotFoundException("Company not found.");
 
         if (company.IsDeleted)
         {

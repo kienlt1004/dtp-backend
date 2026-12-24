@@ -29,6 +29,8 @@ public static class TestConfiguration
         ["Environment:RabbitMQ:Username"] = "",
         ["Environment:RabbitMQ:Password"] = "",
         ["Environment:RabbitMQ:UseSsl"] = "false",
+        ["Environment:Outbox:EncryptionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+        ["Environment:Outbox:RetrySeconds"] = "1",
         ["Environment:ConfirmUrl:AllowedOrigins"] = "https://client.test,dtpapp://confirm",
         // High, so that only the host made for that test is ever limited
         ["Environment:RateLimiting:Login:PermitLimit"] = "100000",

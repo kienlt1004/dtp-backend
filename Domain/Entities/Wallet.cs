@@ -44,7 +44,7 @@ public class Wallet(string userId, decimal balance = 0) : AuditEntity
 
         if (amount < MinimumWithdrawAmount)
         {
-            throw new AggregateException($"The amount must be at least {MinimumWithdrawAmount}. Current Amount: {amount}.");
+            throw new BadRequestException($"The amount must be at least {MinimumWithdrawAmount}. Current Amount: {amount}.");
         }
 
         var transaction = new Transaction(Balance, amount, TransactionType.Withdraw, Id);
@@ -59,7 +59,7 @@ public class Wallet(string userId, decimal balance = 0) : AuditEntity
     {
         if (receiveWallet.Id == Id)
         {
-            throw new AggregateException("Can't transfer to the same wallet.");
+            throw new BadRequestException("Can't transfer to the same wallet.");
         }
 
         return Send(receiveWallet, amount, description, TransactionType.Transfer, TransactionType.Receive);
@@ -111,7 +111,7 @@ public class Wallet(string userId, decimal balance = 0) : AuditEntity
     {
         if (amount <= 0 || amount != Money.RoundToDong(amount))
         {
-            throw new AggregateException("The amount must be a whole number greater than zero.");
+            throw new BadRequestException("The amount must be a whole number greater than zero.");
         }
     }
 
@@ -119,7 +119,7 @@ public class Wallet(string userId, decimal balance = 0) : AuditEntity
     {
         if (Balance < amount)
         {
-            throw new AggregateException($"Insufficient funds!. Balance: {Balance}.");
+            throw new ConflictException($"Insufficient funds!. Balance: {Balance}.");
         }
     }
 }

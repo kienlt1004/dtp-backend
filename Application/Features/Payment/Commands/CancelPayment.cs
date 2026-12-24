@@ -1,5 +1,6 @@
 ﻿using Application.Contracts;
 using Application.Contracts.Persistence;
+using Domain.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,19 +21,18 @@ public class CancelPaymentHandler(
             var bookingId = await context.Payments
                 .Where(x => x.PaymentLinkId == request.Id && x.Booking.UserId == userId)
                 .Select(x => (Guid?)x.BookingId)
-                .FirstOrDefaultAsync(cancellationToken);
-            if (bookingId is null) return;
+                .FirstOrDefaultAsync(cancellationToken) ?? throw new NotFoundException("Payment not found");
 
-            await unitOfWork.LockBookingsAsync([bookingId.Value], cancellationToken);
-            await unitOfWork.LockPaymentsAsync([bookingId.Value], cancellationToken);
+            await unitOfWork.LockBookingsAsync([bookingId], cancellationToken);
+            await unitOfWork.LockPaymentsAsync([bookingId], cancellationToken);
             var payment = await context.Payments.SingleAsync(x => x.BookingId == bookingId, cancellationToken);
 
             // A paid order is cancelled through the order, which knows about refunds
             if (!payment.IsPending())
             {
-                throw new AggregateException($"Can't cancel this payment. Status: {payment.Status}");
+                throw new ConflictException($"Can't cancel this payment. Status: {payment.Status}");
             }
 
-            await cancellation.CancelByCustomerAsync(bookingId.Value, null, cancellationToken);
+            await cancellation.CancelByCustomerAsync(bookingId, null, cancellationToken);
         }, cancellationToken);
 }

@@ -57,19 +57,11 @@ public class RegistrationHandler(
 {
     public async Task<ApiResponse<bool>> Handle(RegistrationCommand request, CancellationToken cancellationToken)
     {
-        var validator = new RegistrationValidator();
-        var validationResult = await validator.ValidateAsync(request, cancellationToken);
-        if (!validationResult.IsValid)
-        {
-            var errors = validationResult.Errors.Select(e => e.ErrorMessage).ToList();
-            return ApiResponse<bool>.Failure("Validation failed", 400, errors);
-        }
-
         try
         {
             var registrationRequest = new RegistrationRequestDto(
                 request.Name, request.Address, request.Email, request.UserName, request.PhoneNumber, request.Password, request.ConfirmUrl);
-            await authenticationService.RegisterAsync(registrationRequest);
+            var userId = await authenticationService.RegisterAsync(registrationRequest);
             await eventBus.PublishAsync(
                 new EmailConfirmed(
                     request.Name,
@@ -79,7 +71,7 @@ public class RegistrationHandler(
                 cancellationToken
             );
             
-            logger.LogInformation("User {UserName} with {Email} registered successfully", request.UserName, request.Email);
+            logger.LogInformation("User {UserId} registered successfully", userId);
             return ApiResponse<bool>.SuccessResult(true);
         }
         catch (Exception ex)

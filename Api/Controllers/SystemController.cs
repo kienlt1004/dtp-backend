@@ -48,7 +48,7 @@ public class SystemController(DtpDbContext context, ISystemSettingService servic
         return settingKey switch
         {
             SettingKey.FreeCancellationPeriod => "Thời gian(date) miễn phí hoàn tiền",
-            SettingKey.CancelFee => "Phần trăm hoàn tiền chịu phí",
+            SettingKey.CancelFee => "Phần trăm phí hủy khách phải chịu",
             SettingKey.NonRefundablePeriod => "Thời gian(date) không hoàn tiền(truớc ngày bắt đầu tour)",
             _ => string.Empty
         };

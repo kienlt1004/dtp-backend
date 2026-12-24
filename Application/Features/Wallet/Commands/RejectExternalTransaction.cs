@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Application.Contracts.EventBus;
 using Application.Contracts.Persistence;
 using Application.Messaging.Wallet;
+using Domain.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -30,27 +31,24 @@ public class RejectExternalTransactionHandler(
             await unitOfWork.LockExternalTransactionAsync(request.Id, cancellationToken);
             var externalTransaction = await context.ExternalTransaction
                 .Include(x => x.User)
-                .FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
-            if (externalTransaction is null) return;
+                .FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken)
+                ?? throw new NotFoundException("Withdrawal not found");
 
             externalTransaction.RejectWithdrawal();
             await ledger.ReturnWithdrawalAsync(externalTransaction.UserId, externalTransaction.Amount,
                 $"Yêu cầu rút tiền {externalTransaction.ExternalTransactionCode} bị từ chối", cancellationToken);
 
-            unitOfWork.AfterCommit(async () =>
+            await eventBus.PublishAsync(new WithdrawRejected
             {
-                await eventBus.PublishAsync(new WithdrawRejected
-                {
-                    Amount = externalTransaction.Amount,
-                    Description = externalTransaction.Description,
-                    ExternalTransactionCode = externalTransaction.ExternalTransactionCode,
-                    TransactionCode = externalTransaction.TransactionCode,
-                    Email = externalTransaction.User.Email,
-                    UserName = externalTransaction.User.UserName,
-                    CreatedAt = externalTransaction.CreatedAt,
-                    Remark = request.Remark
-                }, cancellationToken);
-                logger.LogInformation($"Publish RejectExternalTransaction {nameof(WithdrawRejected)} paid {request.Id}");
-            });
+                Amount = externalTransaction.Amount,
+                Description = externalTransaction.Description,
+                ExternalTransactionCode = externalTransaction.ExternalTransactionCode,
+                TransactionCode = externalTransaction.TransactionCode,
+                Email = externalTransaction.User.Email,
+                UserName = externalTransaction.User.UserName,
+                CreatedAt = VietnamTime.FromUtc(externalTransaction.CreatedAt),
+                Remark = request.Remark
+            }, cancellationToken);
+            logger.LogInformation("Queued WithdrawRejected for withdrawal {ExternalTransactionId}", request.Id);
         }, cancellationToken);
 }

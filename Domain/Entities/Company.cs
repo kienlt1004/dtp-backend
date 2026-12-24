@@ -40,11 +40,12 @@ public partial class Company : AuditEntity
 
     public void Delete() => IsDeleted = true;
 
-    public void UpdateDetails(string name, string email, string phone, string taxCode, double commissionRate)
+    public void UpdateDetails(string name, string email, string phone, string address, string taxCode, double commissionRate)
     {
         Name = name;
         Email = email;
         Phone = phone;
+        Address = address;
         TaxCode = taxCode;
         CommissionRate = commissionRate;
     }

@@ -1,6 +1,7 @@
 ﻿using Application.Contracts.Job;
 using Application.Features.Order.Commands;
 using Application.Features.Payment;
+using Domain.Common;
 using Domain.Constants;
 using Domain.Enum;
 using Hangfire;
@@ -17,7 +18,8 @@ public class OrderJobService(
     DtpDbContext context,
     ILogger<OrderJobService> logger,
     BookingCancellation cancellation,
-    IServiceScopeFactory scopeFactory
+    IServiceScopeFactory scopeFactory,
+    TimeProvider clock
 ) : IOrderJobService
 {
     public void ScheduleCancelOrder(Guid bookingId)
@@ -30,7 +32,7 @@ public class OrderJobService(
         if (string.IsNullOrEmpty(jobId)) return;
 
         jobClient.Delete(jobId);
-        logger.LogInformation("Deleted cancel order job when paid {jobId}", jobId);
+        logger.LogInformation("Deleted cancel order job when paid {JobId}", jobId);
     }
 
     [Queue(ApplicationConst.CancelOrderQueue)]
@@ -39,7 +41,7 @@ public class OrderJobService(
     [Queue(ApplicationConst.CompleteOrderQueue)]
     public async Task MarkToursAsCompleted()
     {
-        var closedBefore = DateTime.Now.AddDays(-SettleBooking.DaysAfterEnd);
+        var closedBefore = clock.GetUtcNow().ToVietnamTime().AddDays(-SettleBooking.DaysAfterEnd);
         var bookingIds = await context.TourBookings
             .Where(x => x.Status == BookingStatus.Paid && x.TourSchedule.CloseDate <= closedBefore)
             .OrderBy(x => x.CreatedAt)

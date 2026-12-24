@@ -1,4 +1,5 @@
 using Application.Contracts.Persistence;
+using Domain.Common;
 using Domain.Enum;
 using MediatR;
 
@@ -27,7 +28,7 @@ public class GetOwnVoucherHandler(IDtpDbContext context) : IRequestHandler<GetOw
                 ExpiryDate = x.Voucher.ExpiryDate,
                 Description = x.Voucher.Description,
                 IsDeleted = x.Voucher.IsDeleted,
-                CreatedAt = x.Voucher.CreatedAt,
+                CreatedAt = VietnamTime.FromUtc(x.Voucher.CreatedAt),
                 
             });
         return Task.FromResult(vouchersWithAvailable);

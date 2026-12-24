@@ -6,6 +6,8 @@ using Application.Contracts.Persistence;
 using Application.Features.Order.Commands;
 using Domain.Entities;
 using Domain.Enum;
+using Infrastructure.Contexts;
+using Infrastructure.Repositories.MessageBroker;
 using MediatR;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
@@ -23,7 +25,7 @@ public static class TestData
     {
         var tour = new Tour($"Tour {Guid.NewGuid():N}", companyId, null, "Description", "CODE", "About", null, null);
         var ticketType = new TicketType(price, minimumQuantity, TicketKind.Adult, tour.Id);
-        var day = DateTime.Today.AddDays(startsInDays);
+        var day = fixture.Clock.VietnamToday.AddDays(startsInDays);
         var schedule = new TourSchedule(tour.Id, day, day);
         schedule.AddTicket(new TourScheduleTicket(price, capacity, ticketType.Id, schedule.Id));
         tour.Tickets.Add(ticketType);
@@ -140,7 +142,16 @@ public static class TestData
 
     /// <summary>Puts money into a wallet together with the transaction that explains it.</summary>
     public static Task FundAsync(this ApiFixture fixture, string userId, decimal amount) =>
-        fixture.UpdateUserAsync(userId, user => user.Wallet.Deposit(amount));
+        fixture.ExecuteInTransactionAsync(async db =>
+            (await db.Users.Include(x => x.Wallet).SingleAsync(x => x.Id == userId)).Wallet.Deposit(amount));
+
+    /// <summary>For changes with domain events, which are only allowed in a transaction. It also saves.</summary>
+    public static async Task ExecuteInTransactionAsync(this ApiFixture fixture, Func<DtpDbContext, Task> action)
+    {
+        await using var scope = fixture.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DtpDbContext>();
+        await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteAsync(() => action(db));
+    }
 
     public static async Task<Guid> CreateBookingAsync(this ApiFixture fixture, string userId, TestTour tour,
         BookingStatus status)
@@ -178,17 +189,21 @@ public static class TestData
     public static string GetConfirmationToken(string confirmUrl) =>
         QueryHelpers.ParseQuery(new Uri(confirmUrl).Query)["confirmationToken"].Single()!;
 
-    /// <summary>Checksum of every table, to prove that a rejected request changed nothing anywhere.</summary>
+    /// <summary>
+    /// Checksum of every table, to prove that a rejected request changed nothing anywhere. The rows of the outbox change
+    /// when they are sent in the background, so there only the newest one counts.
+    /// </summary>
     public static async Task<string> GetDatabaseStateAsync(this ApiFixture fixture) =>
         await fixture.ExecuteDbAsync(async db =>
         {
-            var tables = db.Model.GetEntityTypes().Select(x => x.GetTableName()).Where(x => x != null).Distinct().Order();
+            var tables = db.Model.GetEntityTypes().Where(x => x.ClrType != typeof(OutboxMessage)).Select(x => x.GetTableName()).Where(x => x != null).Distinct().Order();
             var connection = db.Database.GetDbConnection();
             await db.Database.OpenConnectionAsync();
             await using var command = connection.CreateCommand();
             command.CommandText = $"CHECKSUM TABLE {string.Join(", ", tables.Select(x => $"`{x}`"))}";
 
             var state = new StringBuilder();
+            state.AppendLine($"Outbox={await db.OutboxMessages.MaxAsync(x => (long?)x.Id)}");
             await using var reader = await command.ExecuteReaderAsync();
             while (await reader.ReadAsync()) state.AppendLine($"{reader.GetValue(0)}={reader.GetValue(1)}");
             return state.ToString();

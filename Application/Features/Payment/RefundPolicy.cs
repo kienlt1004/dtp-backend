@@ -17,10 +17,10 @@ public record RefundPolicy(int FreeCancellationDays, int NonRefundableDays, int 
         (int)await settings.GetValueAsync(SettingKey.CancelFee));
 
     /// <summary>Needs the schedule of the booking.</summary>
-    public decimal GetRefund(TourBooking booking, decimal paidAmount)
+    public decimal GetRefund(TourBooking booking, decimal paidAmount, DateTimeOffset now)
     {
-        if (!booking.TourSchedule.IsBeforeStartDate(NonRefundableDays)) return 0;
-        if (booking.IsFreeCancellationPeriod(FreeCancellationDays)) return paidAmount;
+        if (!booking.TourSchedule.IsBeforeStartDate(NonRefundableDays, now)) return 0;
+        if (booking.IsFreeCancellationPeriod(FreeCancellationDays, now)) return paidAmount;
 
         return Money.RoundToDong(paidAmount * (100 - FeePercent) / 100m);
     }

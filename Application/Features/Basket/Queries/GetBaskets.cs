@@ -31,7 +31,8 @@ public record GetBaskets : IRequest<IEnumerable<BasketTourItemResponse>>;
 public class BasketHandler(
     IDtpDbContext context,
     ITourScheduleRepository repository,
-    IUserContextService userService) 
+    IUserContextService userService,
+    TimeProvider clock) 
     : IRequestHandler<GetBaskets, IEnumerable<BasketTourItemResponse>>
 {
     public async Task<IEnumerable<BasketTourItemResponse>> Handle(GetBaskets request,
@@ -54,6 +55,7 @@ public class BasketHandler(
         
         var tourSchedules = await repository.GetTourSchedulesByRange(tourScheduleIds);
         
+        var now = clock.GetUtcNow();
         return basket.Items.GroupBy(x => x.TourScheduleId)
             .Select(x =>
             {
@@ -63,7 +65,7 @@ public class BasketHandler(
                     TourId = tourSchedule.TourId,
                     TourName = tourSchedule.Tour.Title,
                     TourScheduleId = x.Key,
-                    IsTourScheduleAvailable = tourSchedule.IsAvailable(),
+                    IsTourScheduleAvailable = tourSchedule.IsAvailable(now),
                     Tickets = x.Select(y =>
                     {
                         var tourScheduleTicket =

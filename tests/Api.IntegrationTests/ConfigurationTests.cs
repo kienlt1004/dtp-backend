@@ -17,6 +17,7 @@ public class ConfigurationTests
     [InlineData("Environment:JwtSettings:Audience")]
     [InlineData("Environment:Redis:Endpoint")]
     [InlineData("Environment:RabbitMQ:Host")]
+    [InlineData("Environment:Outbox:EncryptionKey")]
     [InlineData("Environment:PayOS:ClientId")]
     [InlineData("Environment:PayOS:ApiKey")]
     [InlineData("Environment:PayOS:ChecksumKey")]
@@ -43,6 +44,20 @@ public class ConfigurationTests
         var message = StartAndGetError(settings);
 
         Assert.Contains("Environment:JwtSettings:Key must be at least 32 bytes", message);
+        AssertNoValues(settings, message);
+    }
+
+    [Theory]
+    [InlineData("this-is-not-valid-base64!")]
+    [InlineData("dG9vLXNob3J0LWtleS1mb3ItYWVz")]
+    public void Unusable_outbox_key_stops_startup_without_showing_it(string key)
+    {
+        var settings = TestConfiguration.Create();
+        settings["Environment:Outbox:EncryptionKey"] = key;
+
+        var message = StartAndGetError(settings);
+
+        Assert.Contains("Environment:Outbox:EncryptionKey must be 32 bytes in Base64", message);
         AssertNoValues(settings, message);
     }
 

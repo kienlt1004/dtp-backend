@@ -2,14 +2,13 @@ using System.Data;
 using Application.Contracts.Persistence;
 using Domain.Entities;
 using Domain.ValueObject;
-using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MySql.Data.MySqlClient;
 
 namespace Infrastructure.Contexts;
 
-public class UnitOfWork(DtpDbContext context, IPublisher publisher, ILogger<UnitOfWork> logger) : IUnitOfWork
+public class UnitOfWork(DtpDbContext context, ILogger<UnitOfWork> logger) : IUnitOfWork
 {
     private const int MaxAttempts = 4;
 
@@ -177,7 +176,6 @@ public class UnitOfWork(DtpDbContext context, IPublisher publisher, ILogger<Unit
     private void Discard()
     {
         context.ChangeTracker.Clear();
-        context.TakePendingEvents();
         _afterCommit.Clear();
     }
 
@@ -185,7 +183,6 @@ public class UnitOfWork(DtpDbContext context, IPublisher publisher, ILogger<Unit
     {
         var actions = _afterCommit.ToList();
         _afterCommit.Clear();
-        actions.InsertRange(0, context.TakePendingEvents().Select<INotification, Func<Task>>(x => () => publisher.Publish(x)));
 
         foreach (var action in actions)
         {

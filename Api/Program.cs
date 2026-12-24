@@ -18,11 +18,13 @@ builder.Configuration.ValidateRequiredConfiguration();
 var configuration = builder.Configuration;
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new VietnamTimeJsonConverter()));
 
 builder.Services.AddInfrastructureService(configuration)
     .AddApplicationServices(configuration)
     .AddEndpointServices(configuration)
+    .AddDependencyHealthChecks(configuration)
     .AddConfiguredCors(configuration, builder.Environment)
     .AddSingleton(configuration.CreateConfirmUrlPolicy(builder.Environment));
 builder.Services.AddRouting(options => options.LowercaseUrls = true);
@@ -43,10 +45,12 @@ recurringJobs.RemoveIfExists("HardDeleteJob"); // see HangfireJobService
 recurringJobs.AddOrUpdate<IOrderJobService>(
     nameof(IOrderJobService.MarkToursAsCompleted),
     service => service.MarkToursAsCompleted(),
-    "0 2 * * *");
+    // 02:00 in Vietnam. In UTC, because the name of the time zone is not known to every server
+    "0 19 * * *");
 
 // app.ApplyMigrations();
 app.UseTrustedForwardedHeaders(); // first, so that everything after it sees the address of the client
+app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseMiddleware<ErrorHandlingMiddleware>();
 if (app.Environment.IsDevelopment())
 {
@@ -55,7 +59,9 @@ if (app.Environment.IsDevelopment())
     app.UseODataRouteDebug();
 }
 app.UseCors(CorsExtensions.PolicyName);
-app.UseHttpsRedirection();
+// Probes call the container directly over HTTP
+app.UseWhen(context => !context.Request.Path.StartsWithSegments(HealthCheckExtensions.PathPrefix),
+    branch => branch.UseHttpsRedirection());
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<JwtBlacklistMiddleware>();
@@ -67,6 +73,7 @@ app.UseHangfireDashboard("/hangfire", new DashboardOptions
 // app.UseOutputCache();
 app.UseMiddleware<TransactionMiddleware>();
 app.MapControllers();
+app.MapHealthEndpoints();
 
 app.Run();
 

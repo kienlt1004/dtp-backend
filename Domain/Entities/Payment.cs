@@ -45,7 +45,7 @@ public class Payment : AuditEntity
     {
         if (Status != PaymentStatus.Pending)
         {
-            throw new AggregateException($"Can't purchase this tour booking. Status: {Status}");
+            throw new ConflictException($"Can't purchase this tour booking. Status: {Status}");
         }
 
         RefTransactionCode = transactionCode;
@@ -59,7 +59,7 @@ public class Payment : AuditEntity
     {
         if (Status != PaymentStatus.Completed)
         {
-            throw new AggregateException($"Can't refund this tour booking. Status: {Status}");
+            throw new ConflictException($"Can't refund this tour booking. Status: {Status}");
         }
         
         Status = PaymentStatus.Refunded;
@@ -69,7 +69,7 @@ public class Payment : AuditEntity
     {
         if (Status != PaymentStatus.Pending)
         {
-            throw new AggregateException($"Can't cancel this payment. Status: {Status}");
+            throw new ConflictException($"Can't cancel this payment. Status: {Status}");
         }
         
         Status = PaymentStatus.Canceled;

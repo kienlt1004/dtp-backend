@@ -2,18 +2,22 @@ using Application.Contracts.Firebase;
 using FirebaseAdmin;
 using FirebaseAdmin.Messaging;
 using Google.Apis.Auth.OAuth2;
+using Infrastructure.Common.Settings;
 using Infrastructure.Contexts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Infrastructure.Services;
 
-public class FcmService(DtpDbContext dbContext, ILogger<FcmService> logger) : IFcmService
+public class FcmService(DtpDbContext dbContext, IOptions<FirebaseSettings> settings, ILogger<FcmService> logger) : IFcmService
 {
-    private const string CredentialFile = "firebase-adminsdk.json";
     private const int MaxMessagesPerCall = 500;
     private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(10);
     private static readonly object InitializationLock = new();
+
+    private readonly string _credentialFile = Path.Combine(AppContext.BaseDirectory,
+        string.IsNullOrWhiteSpace(settings.Value.CredentialFile) ? FirebaseSettings.DefaultFile : settings.Value.CredentialFile);
 
     public Task SendToUserAsync(string userId, string title, string body) =>
         SendAsync(dbContext.Users.Where(x => x.Id == userId).Select(x => x.FcmToken), title, body);
@@ -39,7 +43,7 @@ public class FcmService(DtpDbContext dbContext, ILogger<FcmService> logger) : IF
             var messaging = GetMessaging();
             if (messaging is null)
             {
-                logger.LogWarning("Notification skipped: {File} was not found", CredentialFile);
+                logger.LogWarning("Notification skipped: {File} was not found", _credentialFile);
                 return;
             }
 
@@ -63,16 +67,15 @@ public class FcmService(DtpDbContext dbContext, ILogger<FcmService> logger) : IF
         }
     }
 
-    private static FirebaseMessaging? GetMessaging()
+    private FirebaseMessaging? GetMessaging()
     {
         lock (InitializationLock)
         {
             if (FirebaseApp.DefaultInstance is null)
             {
-                var path = Path.Combine(AppContext.BaseDirectory, CredentialFile);
-                if (!File.Exists(path)) return null;
+                if (!File.Exists(_credentialFile)) return null;
 
-                FirebaseApp.Create(new AppOptions { Credential = GoogleCredential.FromFile(path) });
+                FirebaseApp.Create(new AppOptions { Credential = GoogleCredential.FromFile(_credentialFile) });
             }
 
             return FirebaseMessaging.DefaultInstance;

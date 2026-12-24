@@ -40,8 +40,8 @@ public class ResetPasswordHandler(
         if (!result.Succeeded)
         {
             var errors = result.Errors.Select(e => e.Description).ToList();
-            logger.LogError("Reset Password failed, because {Error}",
-                errors);
+            logger.LogError("Password reset of user {UserId} failed, because {Errors}", user.Id,
+                result.Errors.Select(e => e.Code).ToList());
             return ApiResponse<bool>.Failure("Reset Password failed", (int)HttpStatusCode.BadRequest, errors);
         }
         
@@ -49,7 +49,7 @@ public class ResetPasswordHandler(
         if (await userManager.IsLockedOutAsync(user)) await userManager.SetLockoutEndDateAsync(user, null);
         await sessionService.RevokeAllAsync(user.Id);
 
-        logger.LogInformation("Reset Password Successfully");
+        logger.LogInformation("User {UserId} reset the password", user.Id);
         return ApiResponse<bool>.SuccessResult(true);
     }
 }

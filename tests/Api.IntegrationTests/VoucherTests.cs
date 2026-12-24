@@ -47,7 +47,7 @@ public class VoucherTests(ApiFixture fixture)
         var tour = await fixture.CreateTourAsync(await fixture.CreateCompanyAsync());
         var expired = await CreateVoucherAsync(quantity: 5);
         await fixture.ExecuteDbAsync(db => db.Voucher.Where(x => x.Code == expired)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiryDate, DateTime.Now.AddMinutes(-1))));
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiryDate, fixture.Clock.VietnamNow.AddMinutes(-1))));
         var deleted = await CreateVoucherAsync(quantity: 5);
         await fixture.ExecuteDbAsync(db => db.Voucher.Where(x => x.Code == deleted)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDeleted, true)));
@@ -75,7 +75,7 @@ public class VoucherTests(ApiFixture fixture)
 
     private Task<string> CreateVoucherAsync(int quantity, decimal maxDiscount = 10_000) => fixture.ExecuteDbAsync(async db =>
     {
-        var voucher = new Voucher(maxDiscount, 0, DateTime.Now.AddDays(10), quantity, "Test");
+        var voucher = new Voucher(maxDiscount, 0, fixture.Clock.VietnamNow.AddDays(10), quantity, "Test", fixture.Clock.GetUtcNow());
         db.Voucher.Add(voucher);
         await db.SaveChangesAsync();
         return voucher.Code;

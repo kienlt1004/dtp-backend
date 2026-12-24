@@ -55,6 +55,48 @@ public class CompanyTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Update_keeps_the_own_name_saves_the_address_and_refuses_names_of_others()
+    {
+        var companyId = await fixture.CreateCompanyAsync();
+        var other = await fixture.ExecuteDbAsync(async db =>
+        {
+            var id = await fixture.CreateCompanyAsync();
+            return await db.Companies.AsNoTracking().SingleAsync(x => x.Id == id);
+        });
+        using var admin = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+        var name = NewName();
+        Assert.Equal(HttpStatusCode.OK, await SendAsync(admin, "PUT", Company(name, 15, companyId)));
+
+        // The same name and email again, with another address and a commission of exactly 0
+        Assert.Equal(HttpStatusCode.OK, await SendAsync(admin, "PUT", Company(name, 0, companyId, address: "2 New Street")));
+        var company = await GetAsync(name);
+        Assert.Equal((0, "2 New Street"), (company.CommissionRate, company.Address));
+
+        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(admin, "PUT", Company(other.Name, 0, companyId, email: "x@example.test")));
+        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(admin, "PUT", Company(name, 0, companyId, email: other.Email)));
+        // Left out, it must not silently become 0
+        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(admin, "PUT", Company(name, null, companyId)));
+        Assert.Equal(HttpStatusCode.NotFound, await SendAsync(admin, "PUT", Company(NewName(), 1, Guid.NewGuid())));
+
+        var free = NewName();
+        Assert.Equal(HttpStatusCode.OK, await SendAsync(admin, "POST", Company(free, 0)));
+        Assert.Equal(0, (await GetAsync(free)).CommissionRate);
+    }
+
+    [Fact]
+    public async Task Unknown_company_gives_404()
+    {
+        using var admin = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+
+        using var read = await admin.GetAsync($"/api/company/{Guid.NewGuid()}");
+        using var deleted = await admin.DeleteAsync($"/api/company/{Guid.NewGuid()}");
+        using var granted = await admin.SendJsonAsync("PUT", "/api/company/grant",
+            new { companyId = Guid.NewGuid(), confirmUrl = "https://client.test/confirm" });
+
+        Assert.All(new[] { read, deleted, granted }, x => Assert.Equal(HttpStatusCode.NotFound, x.StatusCode));
+    }
+
+    [Fact]
     public async Task Admin_can_delete_a_company()
     {
         var companyId = await fixture.CreateCompanyAsync();
@@ -112,13 +154,14 @@ public class CompanyTests(ApiFixture fixture)
 
     private static string NewName() => $"company{Guid.NewGuid():N}";
 
-    private static object Company(string name, double commissionRate, Guid? id = null) => new
+    private static object Company(string name, double? commissionRate, Guid? id = null, string? email = null,
+        string address = "1 Test Street") => new
     {
         id = id ?? Guid.Empty,
         name,
-        email = $"{name}@example.test",
+        email = email ?? $"{name}@example.test",
         phone = "0912345678",
-        address = "1 Test Street",
+        address,
         taxCode = name[^20..],
         commissionRate
     };

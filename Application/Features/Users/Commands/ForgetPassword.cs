@@ -35,14 +35,6 @@ public class ForgetPasswordHandler(
 {
     public async Task<ApiResponse<bool>> Handle(ForgetPasswordCommand request, CancellationToken cancellationToken)
     {
-        var validator = new ForgetPasswordValidator();
-        var validationResult = await validator.ValidateAsync(request, cancellationToken);
-        if (!validationResult.IsValid)
-        {
-            var errors = validationResult.Errors.Select(e => e.ErrorMessage).ToList();
-            return ApiResponse<bool>.Failure("Validation failed", 400, errors);
-        }
-
         // The answer is the same in every case, so it cannot be used to find out who has an account
         try
         {
@@ -57,7 +49,7 @@ public class ForgetPasswordHandler(
                 cancellationToken
             );
 
-            logger.LogInformation("Published the password reset email for user {UserId}", user.Id);
+            logger.LogInformation("Queued the password reset email for user {UserId}", user.Id);
         }
         catch (Exception ex)
         {

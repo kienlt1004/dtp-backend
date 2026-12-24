@@ -15,7 +15,7 @@ public class TourBasketItem(Guid tourScheduleId, Guid ticketTypeId, int quantity
     {
         if (quantity < 0)
         {
-            throw new AggregateException("Invalid units");
+            throw new BadRequestException("Invalid units");
         }
 
         Quantity += quantity;
@@ -25,7 +25,7 @@ public class TourBasketItem(Guid tourScheduleId, Guid ticketTypeId, int quantity
     {
         if (quantity < 0)
         {
-            throw new AggregateException("Invalid units");
+            throw new BadRequestException("Invalid units");
         }
 
         Quantity -= quantity;

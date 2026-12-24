@@ -10,7 +10,7 @@ public interface ICompanyRepository
     Task<IEnumerable<Company>> GetCompaniesAsync();
     Task<Company?> GetCompanyAsync(Guid id, bool noTracking = true);
     Task<bool> UpsertCompanyAsync(Company company);
-    Task<bool> ExistsByNameAsync(string name);
+    Task<bool> IsNameFreeAsync(string name, Guid? exceptCompanyId = null);
     Task<string> GetNameByIdAsync(Guid id);
-    Task<bool> ExistsByEmailAsync(string gmail);
+    Task<bool> IsEmailFreeAsync(string email, Guid? exceptCompanyId = null);
 }

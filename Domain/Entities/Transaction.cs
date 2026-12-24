@@ -33,10 +33,10 @@ public class Transaction : Entity
         TransactionCode = StringExtensions.GenerateReference();
         Description = description;
         AfterTransactionBalance = CalAfterTransactionBalance(currentBalance, amount, type);
-        Amount = amount > 0 ? amount : throw new ArgumentException("Amount must be greater than zero.", nameof(amount));
+        Amount = amount > 0 ? amount : throw new BadRequestException("Amount must be greater than zero.");
         Type = type;
         Status = TransactionStatus.Pending;
-        AddTransactionRecordedDomainEvent(walletId, amount, description, type, DateTime.Now, TransactionCode, AfterTransactionBalance);
+        AddTransactionRecordedDomainEvent(walletId, amount, description, type, TransactionCode, AfterTransactionBalance);
     }
 
     public void Ref(string refTransactionCode)
@@ -58,7 +58,7 @@ public class Transaction : Entity
     {
         if (Status is not TransactionStatus.Pending)
         {
-            throw new AggregateException($"Can't accept this transaction. Status: {Status}");
+            throw new ConflictException($"Can't accept this transaction. Status: {Status}");
         }
 
         Status = TransactionStatus.Completed;
@@ -68,7 +68,7 @@ public class Transaction : Entity
     {
         if (Status is not TransactionStatus.Pending)
         {
-            throw new AggregateException($"Can't cancel this transaction. Status: {Status}");
+            throw new ConflictException($"Can't cancel this transaction. Status: {Status}");
         }
 
         Status = TransactionStatus.Canceled;
@@ -78,11 +78,10 @@ public class Transaction : Entity
         decimal amount,
         string? description,
         TransactionType transactionType,
-        DateTime createdDate,
         string transactionCode, decimal availableBalance)
     {
         var orderStartedDomainEvent = new TransactionRecorded(walletId, amount, description ?? string.Empty,
-            transactionType, createdDate,
+            transactionType,
             transactionCode, availableBalance);
 
         AddDomainEvent(orderStartedDomainEvent);

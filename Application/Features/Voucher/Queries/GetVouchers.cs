@@ -1,6 +1,7 @@
 using Application.Contracts.Persistence;
 using Application.Dtos;
 using Application.Extensions;
+using Domain.Common;
 using Domain.Enum;
 using MediatR;
 
@@ -43,7 +44,7 @@ public class GetVouchersHandler(IDtpDbContext context) : IRequestHandler<GetVouc
                 ExpiryDate = x.Voucher.ExpiryDate,
                 Description = x.Voucher.Description,
                 IsDeleted = x.Voucher.IsDeleted,
-                CreatedAt = x.Voucher.CreatedAt,
+                CreatedAt = VietnamTime.FromUtc(x.Voucher.CreatedAt),
                 
             });
         return Task.FromResult(vouchersWithAvailable);

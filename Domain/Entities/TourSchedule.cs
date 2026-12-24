@@ -3,6 +3,7 @@
 public class TourSchedule : AuditEntity
 {
     public Guid TourId { get; private set; }
+    /// <summary>A day in Vietnam, like <see cref="CloseDate"/>.</summary>
     public DateTime? OpenDate { get; private set; }
 
     public DateTime? CloseDate { get; private set; }
@@ -34,24 +35,24 @@ public class TourSchedule : AuditEntity
     {
         _tourScheduleTickets.Add(ticket);
     }
-    public bool IsAvailable()
+    public bool IsAvailable(DateTimeOffset now)
     {
-        return _tourScheduleTickets.Sum(x => x.AvailableTicket) > 0 && !IsStarted();
+        return _tourScheduleTickets.Sum(x => x.AvailableTicket) > 0 && !IsStarted(now);
     }
-    public bool IsBeforeStartDate(int date)
+    public bool IsBeforeStartDate(int date, DateTimeOffset now)
     {
         var beforeStartDate = OpenDate?.AddDays(-date);
         if (beforeStartDate.HasValue)
-            return DateTime.Now < beforeStartDate.Value;
+            return now.ToVietnamTime() < beforeStartDate.Value;
         return false;
     }
 
-    public bool IsAfterEndDate(int date)
+    public bool IsAfterEndDate(int date, DateTimeOffset now)
     {
         var afterEndDate = CloseDate?.AddDays(date);
         if (afterEndDate.HasValue)
         {
-            return afterEndDate.Value <= DateTime.Now;
+            return afterEndDate.Value <= now.ToVietnamTime();
         }
 
         return false;
@@ -79,14 +80,14 @@ public class TourSchedule : AuditEntity
         return _tourScheduleTickets.Single(x => x.TicketTypeId == ticketTypeId).NetCost;
     }
 
-    public bool IsStarted()
+    public bool IsStarted(DateTimeOffset now)
     {
-        return OpenDate < DateTime.Now;
+        return OpenDate < now.ToVietnamTime();
     }
 
-    public bool IsCompleted()
+    public bool IsCompleted(DateTimeOffset now)
     {
-        return TourBookings.All(x => x.IsCompleted()) && IsStarted();
+        return TourBookings.All(x => x.IsCompleted()) && IsStarted(now);
     }
     public bool IsCanceled()
     {

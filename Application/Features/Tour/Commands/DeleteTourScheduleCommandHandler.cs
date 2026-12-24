@@ -20,9 +20,11 @@ namespace Application.Features.Tour.Commands
         private readonly IDtpDbContext _context;
         private readonly BookingCancellation _cancellation;
         private readonly IUserContextService _userContextService;
+        private readonly TimeProvider _clock;
         public DeleteTourScheduleHandler(IDtpDbContext context, BookingCancellation cancellation,
-            IUserContextService userContextService)
+            IUserContextService userContextService, TimeProvider clock)
         {
+            _clock = clock;
             _userContextService = userContextService;
             _context = context;
             _cancellation = cancellation;
@@ -50,9 +52,10 @@ namespace Application.Features.Tour.Commands
             await _cancellation.CancelSchedulesAsync(schedules.Select(x => x.Id).ToList(), request.Remark,
                 cancellationToken);
 
+            var now = _clock.GetUtcNow();
             foreach (var schedule in schedules)
             {
-                if (!schedule.IsStarted())
+                if (!schedule.IsStarted(now))
                 {
                     foreach (var tkt in schedule.TourScheduleTickets)
                         tkt.IsDeleted = true;

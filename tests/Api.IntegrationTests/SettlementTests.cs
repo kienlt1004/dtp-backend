@@ -160,7 +160,7 @@ public class SettlementTests(ApiFixture fixture)
     }
 
     private Task FinishAsync(TestTour tour, int daysAgo) =>
-        fixture.MoveScheduleAsync(tour, DateTime.Today.AddDays(-daysAgo), DateTime.Today.AddDays(-daysAgo));
+        fixture.MoveScheduleAsync(tour, fixture.Clock.VietnamToday.AddDays(-daysAgo), fixture.Clock.VietnamToday.AddDays(-daysAgo));
 
     private async Task SettleAsync()
     {

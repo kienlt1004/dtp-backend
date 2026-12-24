@@ -9,6 +9,7 @@ using Application.Features.Tour.Queries;
 using Application.Features.Users.Queries;
 using Application.Features.Voucher.Queries;
 using Application.Features.Wallet.Queries;
+using Domain.Common;
 using Domain.Entities;
 using Microsoft.AspNetCore.OData;
 using Microsoft.AspNetCore.OutputCaching;
@@ -25,9 +26,13 @@ public static class DependencyInjection
     {
         
         services.AddControllers().AddOData(
-            options => options.EnableQueryFeatures(maxTopValue: null).AddRouteComponents(
-                routePrefix: "odata",
-                model: GetEdmModel()).Select().Filter().Count().OrderBy());
+            options =>
+            {
+                options.TimeZone = VietnamTime.Zone;
+                options.EnableQueryFeatures(maxTopValue: null).AddRouteComponents(
+                    routePrefix: "odata",
+                    model: GetEdmModel()).Select().Filter().Count().OrderBy();
+            });
         
         services.AddRedisOutputCache(options =>
         {

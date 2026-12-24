@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Application.Contracts.Persistence;
+using Domain.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,15 +35,14 @@ public class UpdateVoucherCommandHandler(IDtpDbContext context) : IRequestHandle
     public async Task Handle(UpdateVoucherCommand request, CancellationToken cancellationToken)
     {
         var persistenceVoucher = await context.Voucher
-            .FirstOrDefaultAsync(x=> x.Id == request.Id, cancellationToken);
-        if (persistenceVoucher is not null)
-        {
-            persistenceVoucher.Description = request.Description ?? String.Empty;
-            persistenceVoucher.ExpiryDate = request.ExpiryDate;
-            persistenceVoucher.Quantity = request.Quantity;
-            persistenceVoucher.MaxDiscountAmount = request.MaxDiscountAmount;
-            persistenceVoucher.Percent = request.Percent;
-            await context.SaveChangesAsync(cancellationToken);
-        }
+            .FirstOrDefaultAsync(x=> x.Id == request.Id, cancellationToken)
+            ?? throw new NotFoundException("Voucher not found");
+
+        persistenceVoucher.Description = request.Description ?? String.Empty;
+        persistenceVoucher.ExpiryDate = request.ExpiryDate;
+        persistenceVoucher.Quantity = request.Quantity;
+        persistenceVoucher.MaxDiscountAmount = request.MaxDiscountAmount;
+        persistenceVoucher.Percent = request.Percent;
+        await context.SaveChangesAsync(cancellationToken);
     }
 }

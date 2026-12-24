@@ -66,9 +66,9 @@ public partial class TourBooking : Entity
         RefCode = Code.ToLong();
     }
 
-    public void ApplyVoucher(Voucher voucher)
+    public void ApplyVoucher(Voucher voucher, DateTimeOffset now)
     {
-        if (!voucher.IsValid())
+        if (!voucher.IsValid(now))
         {
             throw new BadRequestException("The voucher has expired or has no uses left");
         }
@@ -77,11 +77,11 @@ public partial class TourBooking : Entity
         DiscountAmount = voucher.ApplyVoucherDiscount(GrossCost);
     }
 
-    public void AddTicket(int quantity, Guid ticketTypeId)
+    public void AddTicket(int quantity, Guid ticketTypeId, DateTimeOffset now)
     {
-        if (TourSchedule.IsStarted())
+        if (TourSchedule.IsStarted(now))
         {
-            throw new AggregateException("Tour schedule is already started");
+            throw new ConflictException("Tour schedule is already started");
         }
 
         var existedTicket = _tickets.SingleOrDefault(x => x.TourBookingId == Id
@@ -90,7 +90,7 @@ public partial class TourBooking : Entity
         if (quantity <= 0 || quantity > int.MaxValue - (existedTicket?.Quantity ?? 0)
                           || !TourSchedule.HasAvailableTicket(quantity + (existedTicket?.Quantity ?? 0), ticketTypeId))
         {
-            throw new AggregateException("Ticket quantity is out of range");
+            throw new ConflictException("Ticket quantity is out of range");
         }
 
         if (existedTicket is not null)
@@ -104,16 +104,16 @@ public partial class TourBooking : Entity
     }
 
     /// <summary>A booking that was not paid can still be cancelled after the tour started, or it would stay open forever.</summary>
-    public void Cancel(string? remark = null)
+    public void Cancel(DateTimeOffset now, string? remark = null)
     {
-        if (TourSchedule.IsStarted() && Status is BookingStatus.Paid or BookingStatus.Completed)
+        if (TourSchedule.IsStarted(now) && Status is BookingStatus.Paid or BookingStatus.Completed)
         {
-            throw new AggregateException("Tour schedule is already started");
+            throw new ConflictException("Tour schedule is already started");
         }
         
         if (Status == BookingStatus.Completed || Status == BookingStatus.Cancelled)
         {
-            throw new AggregateException($"Can't cancel this tour booking. Status: {Status}.");
+            throw new ConflictException($"Can't cancel this tour booking. Status: {Status}.");
         }
 
         if (Status == BookingStatus.Paid)
@@ -129,7 +129,7 @@ public partial class TourBooking : Entity
     {
         if (Status != BookingStatus.Submitted)
         {
-            throw new AggregateException($"Can't payment processing this tour booking. Status: {Status}.");
+            throw new ConflictException($"Can't payment processing this tour booking. Status: {Status}.");
         }
 
         Status = BookingStatus.AwaitingPayment;
@@ -140,7 +140,7 @@ public partial class TourBooking : Entity
     {
         if (Status != BookingStatus.AwaitingPayment)
         {
-            throw new AggregateException($"Can't reopen this tour booking. Status: {Status}.");
+            throw new ConflictException($"Can't reopen this tour booking. Status: {Status}.");
         }
 
         Status = BookingStatus.Submitted;
@@ -150,7 +150,7 @@ public partial class TourBooking : Entity
     {
         if (Status != BookingStatus.Paid)
         {
-            throw new AggregateException($"Booking wasn't paid. Status: {Status}.");
+            throw new ConflictException($"Booking wasn't paid. Status: {Status}.");
         }
 
         Status = BookingStatus.Completed;
@@ -161,7 +161,7 @@ public partial class TourBooking : Entity
     {
         if (Status != BookingStatus.AwaitingPayment)
         {
-            throw new AggregateException($"Can't purchase this tour booking. Status: {Status}");
+            throw new ConflictException($"Can't purchase this tour booking. Status: {Status}");
         }
 
         Status = BookingStatus.Paid;
@@ -169,15 +169,15 @@ public partial class TourBooking : Entity
         AddOrderPaidDomainEvent();
     }
 
-    public bool IsFreeCancellationPeriod(int day)
+    public bool IsFreeCancellationPeriod(int day, DateTimeOffset now)
     {
         var freeCancellationPeriod = CreatedAt.AddDays(day);
-        return DateTime.Now < freeCancellationPeriod;
+        return now.UtcDateTime < freeCancellationPeriod;
     }
 
-    public bool IsOverdue()
+    public bool IsOverdue(DateTimeOffset now)
     {
-        return OverBookingTime() <= DateTime.Now;
+        return OverBookingTime() <= now;
     }
     
     private void AddOrderPaidDomainEvent()
@@ -225,12 +225,12 @@ public partial class TourBooking : Entity
         
         AddDomainEvent(orderPaid);
     }
-    public bool CanRatting()
+    public bool CanRatting(DateTimeOffset now)
     {
-        return (IsPaid() && TourSchedule.IsAfterEndDate(1)) || IsCompleted();
+        return (IsPaid() && TourSchedule.IsAfterEndDate(1, now)) || IsCompleted();
     }
 
-    public DateTime OverBookingTime() => CreatedAt.AddHours(1);
+    public DateTimeOffset OverBookingTime() => new DateTimeOffset(CreatedAt, TimeSpan.Zero).AddHours(1);
     
     public bool IsCancelled() => Status == BookingStatus.Cancelled;
     public bool IsCompleted() => Status == BookingStatus.Completed;
