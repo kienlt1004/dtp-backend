@@ -1,4 +1,5 @@
 using Application.Contracts.Persistence;
+using Application.Features.Report;
 using Domain.Common;
 using Domain.Entities;
 using Domain.Enum;
@@ -19,28 +20,30 @@ public record IncomeReport(
     private const int NewestBookingCount = 5;
 
     /// <param name="bookings">Every booking the reader may see. Only paid and completed ones count as sold.</param>
+    /// <param name="request">
+    /// Without days, the daily sales are those of the current month and the top tours those of all time. With days, both
+    /// follow them. The newest bookings never do.
+    /// </param>
     public static async Task<IncomeReport> LoadAsync(IDtpDbContext context, IQueryable<TourBooking> bookings,
-        DateTimeOffset now, CancellationToken cancellationToken)
+        IPeriodRequest request, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var period = ReportPeriod.Create(request, now);
+        var (start, end) = (period.StartUtc, period.EndUtc);
         var sold = bookings.Where(x => x.Status == BookingStatus.Paid || x.Status == BookingStatus.Completed);
+        var soldInPeriod = sold.Where(x => x.CreatedAt >= start && x.CreatedAt < end);
+        var hasPeriod = request.From is not null || request.To is not null;
 
         return new IncomeReport(
-            await LoadDailySalesAsync(sold, now, cancellationToken),
-            await LoadTopToursAsync(context, sold, cancellationToken),
+            await LoadDailySalesAsync(soldInPeriod, cancellationToken),
+            await LoadTopToursAsync(context, hasPeriod ? soldInPeriod : sold, cancellationToken),
             await LoadNewestBookingsAsync(bookings, cancellationToken));
     }
 
-    /// <summary>The days of the current month in Vietnam, while CreatedAt is in UTC.</summary>
-    private static async Task<List<DailySalesDto>> LoadDailySalesAsync(IQueryable<TourBooking> sold, DateTimeOffset now,
+    /// <summary>By days in Vietnam, while CreatedAt is in UTC.</summary>
+    private static async Task<List<DailySalesDto>> LoadDailySalesAsync(IQueryable<TourBooking> sold,
         CancellationToken cancellationToken)
     {
-        var today = now.ToVietnamTime();
-        var firstDayOfMonth = new DateTime(today.Year, today.Month, 1);
-        var monthStart = VietnamTime.ToUtc(firstDayOfMonth);
-        var nextMonthStart = VietnamTime.ToUtc(firstDayOfMonth.AddMonths(1));
-
         var days = await sold
-            .Where(x => x.CreatedAt >= monthStart && x.CreatedAt < nextMonthStart)
             .Select(x => new
             {
                 Day = VietnamTime.FromUtc(x.CreatedAt).Date,

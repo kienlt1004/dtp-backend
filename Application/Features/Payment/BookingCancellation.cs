@@ -7,6 +7,7 @@ using Domain.Entities;
 using Domain.Enum;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using PaymentEntity = Domain.Entities.Payment;
 
 namespace Application.Features.Payment;
 
@@ -91,7 +92,7 @@ public class BookingCancellation(
         var payments = await context.Payments
             .Where(x => bookingIds.Contains(x.BookingId))
             .ToDictionaryAsync(x => x.BookingId, cancellationToken);
-        var refunds = new List<Refund>();
+        var refunds = new List<(PaymentEntity Payment, Refund Refund)>();
 
         foreach (var booking in bookings)
         {
@@ -109,16 +110,17 @@ public class BookingCancellation(
             {
                 var amount = getRefund(booking, payment.NetCost);
 
-                // Without a refund the payment stays completed, because the money was received and kept
-                if (amount <= 0) continue;
-
-                payment.Refund();
-                refunds.Add(new Refund(booking.UserId, amount, booking.Code));
+                payment.Refund(amount, now);
+                if (amount > 0) refunds.Add((payment, new Refund(booking.UserId, amount, booking.Code)));
             }
         }
 
         await context.SaveChangesAsync(cancellationToken);
-        await ledger.RefundAsync(refunds, cancellationToken);
+        if (refunds.Count == 0) return;
+
+        var transactionCodes = await ledger.RefundAsync(refunds.Select(x => x.Refund).ToList(), cancellationToken);
+        foreach (var ((payment, _), transactionCode) in refunds.Zip(transactionCodes)) payment.RefundedWith(transactionCode);
+        await context.SaveChangesAsync(cancellationToken);
     }
 
     private void CancelLinkAfterCommit(long orderCode) => unitOfWork.AfterCommit(async () =>

@@ -24,11 +24,11 @@ Hoàn thiện các tính năng dang dở và mở rộng tìm kiếm, thông bá
 - [x] **5.2 Tìm và lọc tour** (`feat/tour-search`)
   - Từ khóa, giá, ngày khởi hành còn chỗ, điểm đến, danh mục, đánh giá, sắp xếp, phân trang. Giữ API OData cũ.
   - Xong khi: kết quả loại tour đã đóng hoặc hết chỗ; có số đo trên dữ liệu Phase 4.
-- [ ] **5.3 Thông báo** (`feat/notifications`)
+- [ ] **5.3 Thông báo** (`feat/notifications`): **bỏ ngày 2026-12-24, vì không làm app mobile**
   - Nhiều thiết bị mỗi người, thay `User.FcmToken`; chuyển token cũ sang bảng mới; gỡ token hết hiệu lực và khi đăng xuất.
   - Lịch sử, đánh dấu đã đọc, nhắc trước chuyến đi.
   - Xong khi: chỉ đúng người nhận; job chạy lại không nhắc hai lần.
-- [ ] **5.4 Báo cáo theo kỳ** (`feat/reports`)
+- [x] **5.4 Báo cáo theo kỳ** (`feat/reports`)
   - Khoảng ngày tùy chọn, doanh thu, hoa hồng, hoàn tiền, xuất CSV. Không truyền ngày thì giữ kết quả tháng hiện tại.
   - Xong khi: tổng khớp bảng `Settlement` và giao dịch ví.
 - [ ] **5.5 Sức chứa theo lịch** (`feat/schedule-capacity`)

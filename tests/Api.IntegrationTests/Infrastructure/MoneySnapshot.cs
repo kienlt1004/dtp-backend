@@ -25,7 +25,7 @@ public class MoneySnapshot
     /// <summary>
     /// Every balance has to be explained by the transactions of that wallet, no wallet may be negative, and all wallets
     /// together may only have gained what came in from outside minus what was withdrawn. Every reported transfer has one
-    /// transaction, and a deposit has received exactly what its transfers add up to.
+    /// transaction, a deposit has received exactly what its transfers add up to, and a payment knows what was refunded.
     /// </summary>
     public Task AssertBalancedAsync(ApiFixture fixture) => fixture.ExecuteDbAsync(async db =>
     {
@@ -67,6 +67,17 @@ public class MoneySnapshot
         foreach (var deposit in await db.DepositRequests.AsNoTracking().ToListAsync())
         {
             Assert.Equal(receipts.Where(x => x.DepositRequestId == deposit.Id).Sum(x => x.Amount), deposit.ReceivedAmount);
+        }
+
+        foreach (var payment in await db.Payments.AsNoTracking().ToListAsync())
+        {
+            Assert.Equal(payment.Status == PaymentStatus.Refunded, payment.RefundedAmount > 0);
+            Assert.Equal(payment.Status == PaymentStatus.Refunded, payment.RefundTransactionCode is not null);
+            if (payment.RefundTransactionCode is null) continue;
+
+            Assert.NotNull(payment.CancelledAt);
+            var transaction = await db.Transactions.AsNoTracking().SingleAsync(x => x.TransactionCode == payment.RefundTransactionCode);
+            Assert.Equal((payment.RefundedAmount, TransactionType.Transfer), (transaction.Amount, transaction.Type));
         }
     });
 

@@ -1,5 +1,6 @@
 ﻿using Application.Common;
 using Application.Contracts.Persistence;
+using Application.Features.Report;
 using MediatR;
 using Microsoft.Extensions.Logging;
 
@@ -14,8 +15,11 @@ namespace Application.Features.Tour.Queries
         List<NewestBookingDto> NewestBookings
     );
 
-    // Query không cần tham số vì admin phân tích toàn hệ thống
-    public record GetAdminIncomeAnalysisQuery() : IRequest<ApiResponse<AdminIncomeAnalysisResponse>>;
+    // Query: khoảng ngày tùy chọn, admin phân tích toàn hệ thống
+    public record GetAdminIncomeAnalysisQuery(DateOnly? From = null, DateOnly? To = null)
+        : IRequest<ApiResponse<AdminIncomeAnalysisResponse>>, IPeriodRequest;
+
+    public class GetAdminIncomeAnalysisQueryValidator : PeriodValidator<GetAdminIncomeAnalysisQuery>;
 
     public class GetAdminIncomeAnalysisQueryHandler : IRequestHandler<GetAdminIncomeAnalysisQuery, ApiResponse<AdminIncomeAnalysisResponse>>
     {
@@ -35,7 +39,7 @@ namespace Application.Features.Tour.Queries
         {
             try
             {
-                var report = await IncomeReport.LoadAsync(_context, _context.TourBookings, _clock.GetUtcNow(), cancellationToken);
+                var report = await IncomeReport.LoadAsync(_context, _context.TourBookings, request, _clock.GetUtcNow(), cancellationToken);
 
                 var responseDto = new AdminIncomeAnalysisResponse(
                     DailySales: report.DailySales,

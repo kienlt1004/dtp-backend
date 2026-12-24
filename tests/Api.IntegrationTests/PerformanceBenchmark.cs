@@ -76,6 +76,9 @@ public class PerformanceBenchmark(ApiFixture fixture)
 
         var tourId = Id("tour", 1);
         var from = fixture.Clock.VietnamToday.AddDays(3);
+        var today = fixture.Clock.VietnamToday;
+        var month = $"from={today.AddDays(-60):yyyy-MM-dd}&to={today.AddDays(-30):yyyy-MM-dd}";
+        var year = $"from={today.AddDays(-365):yyyy-MM-dd}&to={today:yyyy-MM-dd}";
         Scenario[] scenarios =
         [
             // Only visitors who are not logged in get cached answers
@@ -90,6 +93,15 @@ public class PerformanceBenchmark(ApiFixture fixture)
             new("Ratings of a tour", anonymous, $"/api/tour/rating/{tourId}"),
             new("Admin report", admin, "/api/tour/admin/analys"),
             new("Operator report", owner, "/api/tour/operator/analys"),
+            new("Admin report, one month", admin, $"/api/tour/admin/analys?{month}"),
+            new("Operator report, one month", owner, $"/api/tour/operator/analys?{month}"),
+            new("Money summary, admin, one month", admin, $"/api/report/admin?{month}"),
+            new("Money summary, admin, 366 days", admin, $"/api/report/admin?{year}"),
+            new("Money summary, admin, one company", admin, $"/api/report/admin?{month}&companyId={companyId}"),
+            new("Money summary, operator, one month", owner, $"/api/report/operator?{month}"),
+            new("Money export, admin, one month", admin, $"/api/report/admin/export?{month}"),
+            new("Money export, admin, 366 days", admin, $"/api/report/admin/export?{year}"),
+            new("Money export, operator, one month", owner, $"/api/report/operator/export?{month}"),
             new("Transactions, all", tourist, "/api/wallet/transaction"),
             new("Transactions, 20 newest", tourist, "/api/wallet/transaction?$orderby=createdAt desc&$top=20"),
             new("Transaction detail", tourist, $"/api/wallet/transaction/{Id("ownTransaction", 1)}"),
@@ -260,9 +272,13 @@ public class PerformanceBenchmark(ApiFixture fixture)
             $"INSERT INTO `TourBookings` (`Id`, `UserId`, `Code`, `RefCode`, `Name`, `PhoneNumber`, `Email`, `TourScheduleId`, `VoucherCode`, `DiscountAmount`, `Status`, `IsDeleted`, `CreatedAt`) SELECT {SqlId("booking", "n")}, {SqlId("user", "(301 + n * 13 % 2700)")}, HEX(n), n, 'Guest', '0912345678', 'guest@example.test', {SqlId("schedule", schedule)}, IF(n % 5 = 0, CONCAT('BENCH', 1 + n % 199), NULL), IF(n % 5 = 0, 10000.25, 0), ELT(1 + n % 10, 2, 2, 2, 2, 2, 4, 4, 3, 3, 0), 0, {created} FROM `BenchmarkNumbers`",
             .. new[] { 1, 0 }.Select(x => $"INSERT INTO `Tickets` (`Id`, `Code`, `TicketTypeId`, `Quantity`, `GrossCost`, `TourBookingId`) SELECT {SqlId($"ticket{x}-", "n")}, CONCAT('t{x}', n), {SqlId("type", $"(2 * {tourOfSchedule} - {x})")}, 1 + n % 4, 100000.5, {SqlId("booking", "n")} FROM `BenchmarkNumbers` WHERE {x} = 1 OR n % 2 = 0"),
             $"INSERT INTO `Payments` (`Id`, `BookingId`, `Method`, `NetCost`, `Status`, `IsDeleted`, `CreatedAt`) SELECT {SqlId("payment", "n")}, {SqlId("booking", "n")}, 0, 100000, 2, 0, {created} FROM `BenchmarkNumbers` WHERE n % 10 <= 6",
+            // Cancelled with a fee, and what else the reports about money read
+            $"INSERT INTO `Payments` (`Id`, `BookingId`, `Method`, `NetCost`, `Status`, `CancelledAt`, `RefundedAmount`, `IsDeleted`, `CreatedAt`) SELECT {SqlId("payment", "n")}, {SqlId("booking", "n")}, 0, 100000, 0, {created} + INTERVAL 2 DAY, 70000, 0, {created} FROM `BenchmarkNumbers` WHERE n % 10 = 7",
+            "UPDATE `Payments` p JOIN `TourBookings` b ON b.`Id` = p.`BookingId` SET p.`RefTransactionCode` = CONCAT('T', b.`RefCode`)",
+            $"INSERT INTO `Settlements` (`Id`, `BookingId`, `Amount`, `CommissionRate`, `CommissionAmount`, `CreatedAt`) SELECT {SqlId("settlement", "n")}, {SqlId("booking", "n")}, 90000, 10, 10000, {created} + INTERVAL 10 DAY FROM `BenchmarkNumbers` WHERE n % 10 <= 4",
             $"INSERT INTO `Ratings` (`Id`, `TourId`, `UserId`, `Star`, `Comment`, `TourBookingId`, `IsDeleted`, `CreatedAt`) SELECT {SqlId("rating", "n")}, IF(n <= 3000 AND n % 10 = 1, {SqlId("tour", "1")}, {SqlId("tour", tourOfSchedule)}), {SqlId("user", "(301 + n * 13 % 2700)")}, 1 + n % 5, 'Nice', {SqlId("booking", "n")}, 0, {created} FROM `BenchmarkNumbers` WHERE n % 10 < 2",
             $"INSERT INTO `ImageUrls` (`Id`, `RefId`, `Url`) SELECT {SqlId("ratingImage", "n")}, {SqlId("rating", "n")}, CONCAT('https://media.test/rating', n) FROM `BenchmarkNumbers` WHERE n % 10 < 2",
-            "ANALYZE TABLE `Tours`, `TourSchedules`, `TourBookings`, `Tickets`, `Transactions`, `ImageUrls`, `Ratings`, `AspNetUsers`, `AspNetUserRoles`, `TicketTypes`, `TourScheduleTicket`, `TourDestinations`, `DestinationActivities`, `Payments`, `Voucher`"
+            "ANALYZE TABLE `Tours`, `TourSchedules`, `TourBookings`, `Tickets`, `Transactions`, `ImageUrls`, `Ratings`, `AspNetUsers`, `AspNetUserRoles`, `TicketTypes`, `TourScheduleTicket`, `TourDestinations`, `DestinationActivities`, `Payments`, `Settlements`, `Voucher`"
         ];
         foreach (var statement in statements) await ExecuteSqlAsync(db, statement);
     }
