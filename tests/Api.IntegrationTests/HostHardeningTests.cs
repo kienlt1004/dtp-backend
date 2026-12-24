@@ -98,6 +98,7 @@ public class HostHardeningTests(ApiFixture fixture)
             ["Environment:RateLimiting:Password:PermitLimit"] = "1",
             ["Environment:RateLimiting:Refresh:PermitLimit"] = "1",
             ["Environment:RateLimiting:CompanyRegistration:PermitLimit"] = "1",
+            ["Environment:RateLimiting:TourSearch:PermitLimit"] = "1",
             ["Environment:Cors:AllowedOrigins"] = "https://app.test/, https://admin.test",
             ["Environment:TrustedProxies"] = "10.0.0.1,10.1.0.0/16"
         };
@@ -145,6 +146,16 @@ public class HostHardeningTests(ApiFixture fixture)
         // Shares its limit with forget-password
         using var reset = await client.SendJsonAsync("POST", "/api/authentication/reset-password", new { });
         Assert.Equal(HttpStatusCode.TooManyRequests, reset.StatusCode);
+
+        foreach (var expected in new[] { HttpStatusCode.OK, HttpStatusCode.TooManyRequests })
+        {
+            using var search = await client.GetAsync("/api/tour/search");
+            Assert.Equal(expected, search.StatusCode);
+        }
+
+        // Shares its limit with the search
+        using var filters = await client.GetAsync("/api/tour/filters");
+        Assert.Equal(HttpStatusCode.TooManyRequests, filters.StatusCode);
 
         Assert.Equal("https://app.test", await GetAllowedOriginAsync(client, "https://app.test"));
         Assert.Equal("https://admin.test", await GetAllowedOriginAsync(client, "https://admin.test"));

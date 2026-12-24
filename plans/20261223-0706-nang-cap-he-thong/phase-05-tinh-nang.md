@@ -21,7 +21,7 @@ Hoàn thiện các tính năng dang dở và mở rộng tìm kiếm, thông bá
   - Webhook hiện chỉ biết đơn đặt tour: phân loại nạp ví và đặt tour bằng bản ghi đã lưu, mã đơn không trùng nhau.
   - Dùng `Wallet.PayInApp` sẵn có; yêu cầu OTP; tái sử dụng khóa ví, tất toán và hoàn tiền của Phase 2.
   - Xong khi: webhook nạp gửi lặp chỉ cộng một lần; hủy đơn trả bằng ví được hoàn đúng.
-- [ ] **5.2 Tìm và lọc tour** (`feat/tour-search`)
+- [x] **5.2 Tìm và lọc tour** (`feat/tour-search`)
   - Từ khóa, giá, ngày khởi hành còn chỗ, điểm đến, danh mục, đánh giá, sắp xếp, phân trang. Giữ API OData cũ.
   - Xong khi: kết quả loại tour đã đóng hoặc hết chỗ; có số đo trên dữ liệu Phase 4.
 - [ ] **5.3 Thông báo** (`feat/notifications`)

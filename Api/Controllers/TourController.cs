@@ -1,4 +1,5 @@
-﻿using Api.OutputCachingPolicy;
+﻿using Api.Extensions;
+using Api.OutputCachingPolicy;
 using Application.Features.Feedback.Commands;
 using Application.Features.Rating.Commands;
 using Application.Features.Tour.Commands;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Query;
 using Microsoft.AspNetCore.OutputCaching;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Api.Controllers;
 
@@ -23,6 +25,24 @@ public class TourController(ILogger<TourController> logger, IMediator mediator)
     public async Task<IQueryable<TourTemplateResponse>> Get()
     {
         return await mediator.Send(new GetTours());
+    }
+
+    /// <summary>Not cached, because every booking and the time change which tours can be booked.</summary>
+    [HttpGet("search")]
+    [EnableRateLimiting(RateLimitPolicies.TourSearch)]
+    public async Task<IActionResult> SearchTours([FromQuery] SearchToursQuery query)
+    {
+        var response = await mediator.Send(query);
+        return HandleServiceResult(response);
+    }
+
+    /// <summary>The destinations and categories to choose from in the search. Shares its rate limit.</summary>
+    [HttpGet("filters")]
+    [EnableRateLimiting(RateLimitPolicies.TourSearch)]
+    public async Task<IActionResult> GetTourFilters()
+    {
+        var response = await mediator.Send(new GetTourFiltersQuery());
+        return HandleServiceResult(response);
     }
 
     [HttpGet("{id}")]

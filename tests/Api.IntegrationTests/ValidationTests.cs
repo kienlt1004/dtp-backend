@@ -22,7 +22,7 @@ public class ValidationTests(ApiFixture fixture)
             .Where(x => !x.IsAbstract && x.IsAssignableTo(typeof(IValidator))).ToList();
         using var scope = fixture.CreateScope();
 
-        Assert.Equal(7, validators.Count);
+        Assert.Equal(8, validators.Count);
         foreach (var validator in validators)
         {
             var command = validator.BaseType!.GetGenericArguments().Single();

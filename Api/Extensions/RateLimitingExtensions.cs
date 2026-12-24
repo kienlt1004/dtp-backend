@@ -15,6 +15,7 @@ public static class RateLimitPolicies
     public const string Password = "Password";
     public const string Refresh = "Refresh";
     public const string CompanyRegistration = "CompanyRegistration";
+    public const string TourSearch = "TourSearch";
 }
 
 public static class RateLimitingExtensions
@@ -30,7 +31,8 @@ public static class RateLimitingExtensions
         [RateLimitPolicies.Register] = new(10, 600),
         [RateLimitPolicies.Password] = new(10, 600),
         [RateLimitPolicies.Refresh] = new(60, 60),
-        [RateLimitPolicies.CompanyRegistration] = new(5, 3600)
+        [RateLimitPolicies.CompanyRegistration] = new(5, 3600),
+        [RateLimitPolicies.TourSearch] = new(300, 60)
     };
 
     /// <summary>Fixed window per client address. The counters are in memory, so each API instance has its own.</summary>

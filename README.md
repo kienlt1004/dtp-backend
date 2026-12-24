@@ -121,6 +121,7 @@ example, `Environment__RateLimiting__Login__PermitLimit` and `Environment__RateL
 | `Password` | forget-password and reset-password together | 10 per 10 minutes |
 | `Refresh` | refresh | 60 per minute |
 | `CompanyRegistration` | `POST /api/company` | 5 per hour |
+| `TourSearch` | `GET /api/tour/search` and `GET /api/tour/filters` together | 300 per minute |
 
 The counters are in memory, so with several API instances each one counts separately. Independently of this, an account is
 locked for 5 minutes after 5 wrong passwords.
@@ -229,6 +230,8 @@ Without RabbitMQ the state is `Degraded` with `200`, because the messages wait i
 ### Cache
 - `GET /api/tour` and `GET /api/tour/{id}` are cached in Redis for visitors who are not logged in. A request with an
   `Authorization` header never reads or fills the cache. Free seats are not in these answers.
+- `GET /api/tour/search` is not cached: every booking, and the time, can change its answer. `GET /api/tour/filters` is not
+  cached either.
 - Every change of something they show empties the cache after its commit, see `CacheEvictionInterceptor`. The list of
   companies for admins works the same way.
 - **The interceptor does not see `ExecuteUpdate`, `ExecuteDelete` and changes made directly in the database.** Then an old
@@ -293,6 +296,39 @@ Routes and response formats stayed the same.
   to fail.
 - **Income reports**: `topTours` of the admin counts only paid and completed bookings, as the one of operators does.
   `totalCost` in `newestBookings` is the price of the booking. It used to be 0, or negative with a voucher.
+
+### Tour search
+**`GET /api/tour/search`** (new) needs no login and finds only tours that can be booked now: the tour, its company and the
+departure are not deleted, the company is licensed, and the departure has not started and has enough free seats. Seats count
+as they do for an order. `GET /api/tour` is unchanged and still lists all tours. All parameters are optional and are
+combined with "and":
+
+| Parameter | Meaning |
+|-----------|---------|
+| `keyword` | At most 100 characters and 10 words. Every word has to be part of the title or of the name of the category, the company or a destination. Case and accents do not matter: `da nang` finds `Đà Nẵng` |
+| `minPrice`, `maxPrice` | For the price of a departure, see below |
+| `fromDate`, `toDate` | First and last day of departure in Vietnam, both included, as `2026-12-31` |
+| `people` | 1 to 1000. One kind of ticket needs enough seats for all of them |
+| `destinationIds`, `categoryIds` | Any of them, at most 50 each. Repeat the name: `categoryIds=...&categoryIds=...` |
+| `minRating` | 0 to 5. A tour without ratings counts as 0 |
+| `sort` | `newest` (default), `priceAscending`, `priceDescending`, `rating`, `soonestDeparture` |
+| `page`, `pageSize` | From 1. `pageSize` is 20 by default and at most 100 |
+
+- `data` has `items`, `page`, `pageSize`, `totalCount` and `totalPages`. An item has `id`, `title`, `thumbnailUrl`,
+  `companyName`, `category` and `destinations` (each with `id` and `name`), `avgStar`, `totalRating`, `price` and
+  `nextOpenDate`. `category` and `thumbnailUrl` can be `null`. A page after the last one is empty.
+- **One departure has to satisfy** the dates, the people and the prices together.
+- **The price of a departure** is that of its cheapest ticket that can be bought for this number of people. It is for one
+  ticket, so for a group ticket it is the price of the group. Vouchers are not considered.
+- **`price`** is the lowest price of all matching departures, and **`nextOpenDate`** the first of them. They can belong to
+  different departures.
+- **People**: a group ticket is for 3, 5, 7 or 10 people, every other one for 1. Four people need two tickets for three.
+  The minimum quantity of the ticket applies. Different kinds are not added up, and child tickets count like any other.
+- `400` for a value that is out of range or cannot be read, `429` for too many requests.
+
+**`GET /api/tour/filters`** (new) needs no login. `data` has the `destinations` and `categories` for the search, each with `id`
+and `name` and sorted by name. It has only those that are not deleted and belong to a tour that is not deleted, of a licensed
+company. Dates and free seats are not checked, so **a filter from this list can still give an empty search**.
 
 ### Status codes
 | Status | Meaning |
@@ -440,6 +476,14 @@ for a missing, wrong or used code and for a user without OTP, `429` after 5 wron
 |--------|---------|-------------|
 | `GET`  | `/api/users/profile` | Get user profile |
 | `PUT`  | `/api/users/profile` | Update user profile |
+
+### Tours
+| Method | Endpoint | Description |
+|--------|---------|-------------|
+| `GET`  | `/api/tour` | All tours, with OData |
+| `GET`  | `/api/tour/search` | Tours that can be booked, with filters and pages |
+| `GET`  | `/api/tour/filters` | Destinations and categories for the search |
+| `GET`  | `/api/tour/{id}` | One tour |
 
 ### Wallet and payment
 | Method | Endpoint | Description |
