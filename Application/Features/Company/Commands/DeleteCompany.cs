@@ -18,7 +18,7 @@ public class DeleteCompanyCommandHandler(ICompanyRepository companyRepository, I
         var company = await companyRepository.GetCompanyAsync(request.Id);
 
         if (company is null)
-            return ApiResponse<bool>.Failure("Company not found");
+            return ApiResponse<bool>.Failure("Company not found", 404);
 
         try
         {

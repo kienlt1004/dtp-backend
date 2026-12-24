@@ -27,8 +27,11 @@ public class HostHardeningTests(ApiFixture fixture)
         using var response = await client.SendJsonAsync("PUT", $"/api/tour/tourinfor/{tour.TourId}", new { title = "Tour" });
 
         var body = await response.Content.ReadAsStringAsync();
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal(ExceptionExtensions.GenericMessage, (await response.ReadJsonAsync()).GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var problem = await response.ReadJsonAsync();
+        Assert.Equal(ExceptionExtensions.GenericMessage, problem.GetProperty("title").GetString());
+        Assert.Equal(500, problem.GetProperty("status").GetInt32());
+        Assert.NotEmpty(problem.GetProperty("traceId").GetString()!);
         Assert.DoesNotContain("   at ", body);
         Assert.DoesNotContain("Application.", body);
         Assert.DoesNotContain("Object reference", body);
@@ -46,8 +49,22 @@ public class HostHardeningTests(ApiFixture fixture)
             tickets = new[] { new { ticketTypeId = tour.TicketTypeId, quantity = 100_000 } }
         });
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("Ticket quantity is out of range", (await response.ReadJsonAsync()).GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Unknown_id_that_only_the_database_notices_gives_400()
+    {
+        using var client = (await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST)).Client;
+
+        using var response = await client.SendJsonAsync("POST", "/api/basket", new
+        {
+            items = new[] { new { tourScheduleId = Guid.NewGuid(), ticketTypeId = Guid.NewGuid(), quantity = 1 } }
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain("foreign key", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -60,6 +77,12 @@ public class HostHardeningTests(ApiFixture fixture)
 
         Assert.Equal([ExceptionExtensions.GenericMessage], unexpected.Errors);
         Assert.Equal(["Known problem"], business.Errors);
+        Assert.Equal((500, 400), (unexpected.StatusCode, business.StatusCode));
+        Assert.Equal(404, ApiResponse<string>.FromException(new NotFoundException("x"), log).StatusCode);
+        Assert.Equal(403, ApiResponse<string>.FromException(new ForbiddenException("x"), log).StatusCode);
+        Assert.Equal(409, ApiResponse<string>.FromException(new ConflictException("x"), log).StatusCode);
+        // This one is made by the runtime, not by a business rule
+        Assert.Equal(500, ApiResponse<string>.FromException(new AggregateException("x"), log).StatusCode);
         Assert.Contains("internal detail", string.Join('\n', log.Messages));
     }
 

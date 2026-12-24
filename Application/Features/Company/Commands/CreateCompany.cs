@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Application.Features.Company.Commands;
 
-public record CreateCompanyCommand(string Name, string Email, string Phone, string Address, string TaxCode, double CommissionRate)
+public record CreateCompanyCommand(string Name, string Email, string Phone, string Address, string TaxCode, double? CommissionRate)
     : IRequest<ApiResponse<bool>>;
 
 public class CreateCompanyValidator : AbstractValidator<CreateCompanyCommand>
@@ -20,13 +20,13 @@ public class CreateCompanyValidator : AbstractValidator<CreateCompanyCommand>
         var repository = companyRepository;
 
         RuleFor(x => x.Name)
-            .MustAsync(async (name, cancellation) => await repository.ExistsByNameAsync(name))
+            .MustAsync(async (name, cancellation) => await repository.IsNameFreeAsync(name))
             .WithMessage("Company with this name already exists.")
             .NotEmpty().WithMessage("Name is required.")
             .MaximumLength(100).WithMessage("Name must not exceed 100 characters.");
         
         RuleFor(x => x.CommissionRate)
-            .NotEmpty().WithMessage("Commission Rate is required.")
+            .NotNull().WithMessage("Commission Rate is required.")
             .InclusiveBetween(0, 100).WithMessage("Commission Rate must be between 0 and 100.")
             .When(_ => isAdmin);
         
@@ -36,7 +36,7 @@ public class CreateCompanyValidator : AbstractValidator<CreateCompanyCommand>
 
         RuleFor(x => x.Email)
             .MustAsync(async (email, cancellation) =>
-                await repository.ExistsByEmailAsync(email))
+                await repository.IsEmailFreeAsync(email))
             .NotEmpty().WithMessage("Email is required.")
             .EmailAddress().WithMessage("A valid email is required.");
 
@@ -71,7 +71,7 @@ public class CreateCompanyCommandHandler(ICompanyRepository companyRepository, I
         try
         {
             var newCompany = new Domain.Entities.Company(request.Name, request.Email, request.Phone, request.TaxCode, request.Address,
-                isAdmin ? request.CommissionRate : Domain.Entities.Company.DefaultCommissionRate);
+                isAdmin ? request.CommissionRate!.Value : Domain.Entities.Company.DefaultCommissionRate);
   
             await companyRepository.UpsertCompanyAsync(newCompany);
 

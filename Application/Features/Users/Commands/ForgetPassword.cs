@@ -57,7 +57,7 @@ public class ForgetPasswordHandler(
                 cancellationToken
             );
 
-            logger.LogInformation("Published the password reset email for user {UserId}", user.Id);
+            logger.LogInformation("Queued the password reset email for user {UserId}", user.Id);
         }
         catch (Exception ex)
         {

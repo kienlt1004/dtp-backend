@@ -68,7 +68,7 @@ public class RefundTests(ApiFixture fixture)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedAt, DateTime.Now.AddDays(-bookedDaysAgo))));
 
         Assert.Equal(HttpStatusCode.NoContent, await CancelAsync(client, orderId));
-        Assert.Equal(HttpStatusCode.Forbidden, await CancelAsync(client, orderId));
+        Assert.Equal(HttpStatusCode.Conflict, await CancelAsync(client, orderId));
 
         Assert.Equal(refund, await fixture.GetBalanceAsync(user.Id));
         Assert.Equal(BookingStatus.Cancelled, (await fixture.GetBookingAsync(orderId)).Status);
@@ -103,7 +103,7 @@ public class RefundTests(ApiFixture fixture)
         var orderId = await fixture.CreatePaidOrderAsync(client, tour);
 
         await fixture.WithEmptyPoolAsync(async () =>
-            Assert.Equal(HttpStatusCode.Forbidden, await CancelAsync(client, orderId)));
+            Assert.Equal(HttpStatusCode.Conflict, await CancelAsync(client, orderId)));
 
         Assert.Equal(BookingStatus.Paid, (await fixture.GetBookingAsync(orderId)).Status);
         Assert.Equal(PaymentStatus.Completed, (await fixture.GetPaymentAsync(orderId))!.Status);

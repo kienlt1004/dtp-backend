@@ -99,7 +99,7 @@ public class WalletController(IMediator mediator) : ODataController
         
         return withdrawRequest.Match<ActionResult>(
             Some: (value) => Ok(new {id = value.Id}),
-            None: () => BadRequest($"Wallet not found."));
+            None: () => NotFound($"Wallet not found."));
     }
     
     [ServiceFilter(typeof(OtpAuthorizeFilter))]

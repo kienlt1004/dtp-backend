@@ -92,7 +92,7 @@ public class CreateUserCommandHandler(
             var companyName = await companyRepository.GetNameByIdAsync(companyId.Value);
             if (string.IsNullOrEmpty(companyName))
             {
-                return ApiResponse<bool>.Failure("Company not found");
+                return ApiResponse<bool>.Failure("Company not found", 404);
             }
 
             var newUser = new User(request.UserName, request.Email, request.Name, request.Address, request.PhoneNumber);
@@ -108,7 +108,7 @@ public class CreateUserCommandHandler(
             ), cancellationToken);
             
             logger.LogInformation(
-                "Published UserCreated event to queue: Name={Name}, UserName={UserName}, Email={Email}",
+                "Queued UserCreated event: Name={Name}, UserName={UserName}, Email={Email}",
                 request.Name,
                 request.UserName,
                 request.Email

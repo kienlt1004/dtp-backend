@@ -77,7 +77,7 @@ public class PaymentProcessorHandler(
 
         order.WaitingForPayment();
         if (order.IsOverdue()) throw new BadRequestException("The time to pay this order is over");
-        if (order.TourSchedule.IsStarted()) throw new AggregateException("Tour schedule is already started");
+        if (order.TourSchedule.IsStarted()) throw new ConflictException("Tour schedule is already started");
 
         var amount = Money.RoundToDong(order.NetCost());
         if (amount > int.MaxValue) throw new BadRequestException("The order is too expensive for an online payment");
@@ -131,7 +131,7 @@ public class PaymentProcessorHandler(
         // Cancelled while PayOS created the link
         if (payment is null || payment.Status == PaymentStatus.Canceled)
         {
-            throw new AggregateException("The order was cancelled");
+            throw new ConflictException("The order was cancelled");
         }
 
         payment.AssignLink(link.Id);

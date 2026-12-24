@@ -68,8 +68,10 @@ public class MediaController(
          }
          catch (Exception ex)
          {
-             logger.LogError(ex, "Media upload failed");
-             return BadRequest(new { error = ExceptionExtensions.GenericMessage });
+             var traceId = ExceptionExtensions.CurrentTraceId ?? HttpContext.TraceIdentifier;
+             logger.LogError(ex, "Media upload failed, trace {TraceId}", traceId);
+             return StatusCode(StatusCodes.Status500InternalServerError,
+                 new { error = ExceptionExtensions.GenericMessage, traceId });
          }
      }
 }

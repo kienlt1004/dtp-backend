@@ -79,6 +79,11 @@ public class ApiFixture : IAsyncLifetime
             _rabbitMq.DisposeAsync().AsTask());
     }
 
+    /// <summary>The broker stops answering but keeps its connections and port, as with a network failure.</summary>
+    public Task PauseBrokerAsync() => _rabbitMq.PauseAsync();
+
+    public Task UnpauseBrokerAsync() => _rabbitMq.UnpauseAsync();
+
     public HttpClient CreateClient() => Factory.CreateClient(new WebApplicationFactoryClientOptions
     {
         BaseAddress = new Uri("https://localhost"),

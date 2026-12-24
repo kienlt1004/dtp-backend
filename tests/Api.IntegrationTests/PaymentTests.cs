@@ -2,6 +2,7 @@ using System.Net;
 using Api.IntegrationTests.Infrastructure;
 using Application.Contracts.Persistence;
 using Application.Features.Wallet;
+using Domain.Common;
 using Domain.Constants;
 using Domain.Enum;
 using Domain.ValueObject;
@@ -131,7 +132,7 @@ public class PaymentTests(ApiFixture fixture)
         }));
 
         Assert.Single(results, HttpStatusCode.OK);
-        Assert.Equal(4, results.Count(x => x == HttpStatusCode.Forbidden));
+        Assert.Equal(4, results.Count(x => x == HttpStatusCode.Conflict));
         var link = Assert.Single(fixture.Payments.CreatedLinks, x => x.OrderCode == code);
         Assert.Equal(100_000, link.Amount);
         Assert.NotNull((await fixture.GetPaymentAsync(orderId))!.PaymentLinkId);
@@ -177,7 +178,7 @@ public class PaymentTests(ApiFixture fixture)
         try
         {
             using var response = await client.CheckoutAsync(orderId);
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         }
         finally
         {
@@ -224,7 +225,7 @@ public class PaymentTests(ApiFixture fixture)
 
         using var response = await client.SendJsonAsync("PUT", $"/api/payment/{linkId}");
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal(BookingStatus.Paid, (await fixture.GetBookingAsync(orderId)).Status);
         Assert.Equal(PaymentStatus.Completed, (await fixture.GetPaymentAsync(orderId))!.Status);
     }
@@ -267,7 +268,7 @@ public class PaymentTests(ApiFixture fixture)
         }));
 
         Assert.Equal(3, results.Count(x => x is null));
-        Assert.All(results.OfType<Exception>(), x => Assert.IsType<AggregateException>(x));
+        Assert.All(results.OfType<Exception>(), x => Assert.IsType<ConflictException>(x));
         Assert.Equal(10_000, await fixture.GetBalanceAsync(user.Id));
         await money.AssertBalancedAsync(fixture);
     }

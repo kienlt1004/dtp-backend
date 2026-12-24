@@ -1,4 +1,5 @@
 using Application.Contracts.Persistence;
+using Domain.Common;
 using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -63,7 +64,7 @@ public class WalletLedger(
         {
             // The customer sees this message, so it does not mention the balance of the platform
             logger.LogError("The pool has {Balance}, not enough to refund {Total}", pool.Balance, total);
-            throw new AggregateException("The refund can't be paid at the moment. Nothing was cancelled, please try again later.");
+            throw new ConflictException("The refund can't be paid at the moment. Nothing was cancelled, please try again later.");
         }
 
         foreach (var refund in refunds)

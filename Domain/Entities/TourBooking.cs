@@ -81,7 +81,7 @@ public partial class TourBooking : Entity
     {
         if (TourSchedule.IsStarted())
         {
-            throw new AggregateException("Tour schedule is already started");
+            throw new ConflictException("Tour schedule is already started");
         }
 
         var existedTicket = _tickets.SingleOrDefault(x => x.TourBookingId == Id
@@ -90,7 +90,7 @@ public partial class TourBooking : Entity
         if (quantity <= 0 || quantity > int.MaxValue - (existedTicket?.Quantity ?? 0)
                           || !TourSchedule.HasAvailableTicket(quantity + (existedTicket?.Quantity ?? 0), ticketTypeId))
         {
-            throw new AggregateException("Ticket quantity is out of range");
+            throw new ConflictException("Ticket quantity is out of range");
         }
 
         if (existedTicket is not null)
@@ -108,12 +108,12 @@ public partial class TourBooking : Entity
     {
         if (TourSchedule.IsStarted() && Status is BookingStatus.Paid or BookingStatus.Completed)
         {
-            throw new AggregateException("Tour schedule is already started");
+            throw new ConflictException("Tour schedule is already started");
         }
         
         if (Status == BookingStatus.Completed || Status == BookingStatus.Cancelled)
         {
-            throw new AggregateException($"Can't cancel this tour booking. Status: {Status}.");
+            throw new ConflictException($"Can't cancel this tour booking. Status: {Status}.");
         }
 
         if (Status == BookingStatus.Paid)
@@ -129,7 +129,7 @@ public partial class TourBooking : Entity
     {
         if (Status != BookingStatus.Submitted)
         {
-            throw new AggregateException($"Can't payment processing this tour booking. Status: {Status}.");
+            throw new ConflictException($"Can't payment processing this tour booking. Status: {Status}.");
         }
 
         Status = BookingStatus.AwaitingPayment;
@@ -140,7 +140,7 @@ public partial class TourBooking : Entity
     {
         if (Status != BookingStatus.AwaitingPayment)
         {
-            throw new AggregateException($"Can't reopen this tour booking. Status: {Status}.");
+            throw new ConflictException($"Can't reopen this tour booking. Status: {Status}.");
         }
 
         Status = BookingStatus.Submitted;
@@ -150,7 +150,7 @@ public partial class TourBooking : Entity
     {
         if (Status != BookingStatus.Paid)
         {
-            throw new AggregateException($"Booking wasn't paid. Status: {Status}.");
+            throw new ConflictException($"Booking wasn't paid. Status: {Status}.");
         }
 
         Status = BookingStatus.Completed;
@@ -161,7 +161,7 @@ public partial class TourBooking : Entity
     {
         if (Status != BookingStatus.AwaitingPayment)
         {
-            throw new AggregateException($"Can't purchase this tour booking. Status: {Status}");
+            throw new ConflictException($"Can't purchase this tour booking. Status: {Status}");
         }
 
         Status = BookingStatus.Paid;

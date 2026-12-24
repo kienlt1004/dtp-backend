@@ -162,7 +162,7 @@ namespace Application.Features.Tour.Queries
             }
             catch (Exception ex)
             {
-                return ApiResponse<OperatorIncomeAnalysisResponse>.FromException(ex, _logger, 500);
+                return ApiResponse<OperatorIncomeAnalysisResponse>.FromException(ex, _logger);
             }
         }
     }

@@ -52,7 +52,7 @@ public class PlaceOrderCommandHandler(
         // From here on, no other order for this schedule can be placed, so the seats counted below stay correct
         await unitOfWork.LockScheduleTicketsAsync([request.TourScheduleId], cancellationToken);
         var touSchedule = await repository.GetTourScheduleByIdAsync(request.TourScheduleId)
-                          ?? throw new BusinessException("Tour schedule not found");
+                          ?? throw new NotFoundException("Tour schedule not found");
         if (touSchedule.Tour.IsDeleted) throw new BadRequestException("Tour is closed");
 
         var booking = new TourBooking(userId, request.TourScheduleId, touSchedule,

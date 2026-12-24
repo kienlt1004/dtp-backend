@@ -26,7 +26,7 @@ public class OrderTests(ApiFixture fixture)
         var before = await fixture.GetDatabaseStateAsync();
 
         Assert.Equal(HttpStatusCode.NotFound, await SendAsync(stranger, "GET", $"/api/order/{orderId}"));
-        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(stranger, "PUT", $"/api/order/{orderId}", "remark"));
+        Assert.Equal(HttpStatusCode.NotFound, await SendAsync(stranger, "PUT", $"/api/order/{orderId}", "remark"));
         Assert.Equal(HttpStatusCode.NotFound, await SendAsync(stranger, "POST", "/api/payment", new
         {
             bookingId = orderId,

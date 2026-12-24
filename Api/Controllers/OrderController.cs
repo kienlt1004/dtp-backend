@@ -58,6 +58,6 @@ public class OrderController(IMediator mediator) : ControllerBase
 
         return order.Match<ActionResult<Guid>>(
             Some: (value) => NoContent(),
-            None: () => BadRequest($"Order ({id}) not found."));
+            None: () => NotFound($"Order ({id}) not found."));
     }
 }

@@ -30,7 +30,7 @@ This project is a RESTful API built with ASP.NET Core, following Clean Architect
 ## Getting Started
 
 ### Prerequisites
-- .NET 8 SDK
+- .NET 10 SDK
 - Docker
 
 ### Installation
@@ -103,6 +103,11 @@ locked for 5 minutes after 5 wrong passwords.
 **Notifications.** The API sends push notifications when `firebase-adminsdk.json` is next to the application. Without the
 file it works normally and logs a warning for each skipped notification.
 
+**Messages.** `Environment__Outbox__EncryptionKey` is required: 32 bytes in Base64, for example from
+`openssl rand -base64 32`. All API instances need the same key. **Messages that wait to be sent cannot be read with another
+key**, so change it only when no row of `OutboxMessages` has an empty `SentAt`. `Environment__Outbox__RetrySeconds` (5) and
+`Environment__Outbox__RetentionDays` (7) are optional. See [Messages](#messages).
+
 **Hangfire dashboard.** `/hangfire` needs the access token of an admin in the `Authorization` header. Browsers do not send
 that header by themselves, so use an extension or a proxy that adds it.
 
@@ -147,22 +152,77 @@ docker-compose up -d
 - **Changing balances in code**: only through `WalletLedger`. The order in which rows are locked is described in
   `IUnitOfWork`.
 
+## Messages
+Emails and similar work are done by other services, which get messages through RabbitMQ.
+
+- A message is saved in the table `OutboxMessages` in the same transaction as the change it reports. It is sent right after
+  the commit, and never after a rollback. While RabbitMQ is down, requests work normally and the messages wait.
+- A failed message is tried again after 5 seconds, then after 10, 20 and so on up to 5 minutes. It is never given up. Look
+  for rows with many `Attempts`, and for "was not sent" in the log.
+- Several API instances can run at the same time. Each message is sent by one of them.
+- **Consumers can get a message twice**, when the API stops between sending it and saving that. Both have the same
+  `MessageId`. The order of messages is not guaranteed.
+- Payloads are encrypted, because they contain personal data, passwords and links. They are removed after sending, the rest
+  of the row after 7 days.
+- In code: call `IEventBus.PublishAsync` inside the transaction, not in `AfterCommit`.
+
 ## API changes for clients
 Routes and response formats stayed the same.
+
+### Status codes
+| Status | Meaning |
+|--------|---------|
+| `400` | The request is wrong, or a rule without a more exact status refuses it |
+| `401` | Not logged in. No other error uses it, except a withdrawal whose user no longer exists |
+| `403` | Logged in, but not allowed |
+| `404` | Something named in the request does not exist |
+| `409` | The request is fine, but the current state does not allow it |
+| `500` | Unexpected error. The body has a general message and a `traceId` that is also in the log |
+
+Errors that have `title` and `status` in the body now also have a `traceId`. In these, `type` is the kind of error, for
+example `ConflictException` where it used to be `AggregateException`.
+
+These answers changed:
+
+| Case | Old | New |
+|------|-----|-----|
+| Unexpected error | `404`, or `400` for users, companies, login and uploads | `500` |
+| `POST /api/order`: too few free seats, or the tour has started | `403` | `409` |
+| `PUT /api/order/{id}`: the order is finished or cancelled, the tour has started, or the refund cannot be paid at the moment | `403` | `409` |
+| `PUT /api/order/{id}`: unknown order | `400` | `404` |
+| `POST /api/payment`: already started or paid, or the order was cancelled | `403` | `409` |
+| `PUT /api/payment/{id}`: the order is paid | `403` | `409` |
+| `POST /api/wallet/withdraw`: not enough money | `403` | `409` |
+| `POST /api/wallet/withdraw`: amount too small or not whole | `403` | `400` |
+| `POST /api/wallet/withdraw`: no wallet | `400` | `404` |
+| `POST /api/wallet/external-transaction/{id}/accept` and `/reject`: already decided | `403` | `409` |
+| `GET`, `PUT` and `DELETE` of a company, `PUT /api/company/grant`: unknown company | `400` | `404` |
+| `POST /api/user`: unknown company | `400` | `404` |
+| `DELETE /api/user/{id}` and password change: unknown user | `400` | `404` |
+| Basket: invalid number of tickets | `403` | `400` |
+| `POST /api/voucher`: expiry date in the past | `404` | `400` |
+| An id in the request that only the database finds to be wrong | `404` or `400` | `400` |
+| A duplicate that only the database notices, for example from two requests at once | `404` or `400` | `409` |
+
+A wrong password and an invalid refresh token still give `400`.
+
+### Companies
+- **`PUT /api/company`** accepts the unchanged name and email of the company, and now saves `address`.
+- `commissionRate` can be `0`. Admins have to send it.
 
 ### Bookings and payments
 - **`POST /api/order`** answers `400` with a message for: no tickets, a quantity below 1 or below the minimum of the ticket
   type, a ticket type that the schedule does not have, a closed tour, and a voucher that is unknown, expired or used up. Such
-  a voucher used to be ignored. An unknown schedule gives `404`, too few free seats still give `403`.
+  a voucher used to be ignored. An unknown schedule gives `404`, too few free seats give `409`.
 - **`POST /api/payment`**
-  - Works once per order. A second call gives `403`, so keep the link until the order is paid or cancelled.
+  - Works once per order. A second call gives `409`, so keep the link until the order is paid or cancelled.
   - `400` when PayOS does not create the link; the client may call it again. Also `400` when the order is older than one hour.
   - For an order that costs nothing, the result is your `returnUrl` with `code=00` and `status=PAID`. Open it like a PayOS
     link.
-- **`PUT /api/payment/{id}`** gives `403` for a paid order. Cancel the order with `PUT /api/order/{id}` instead.
-- **`PUT /api/order/{id}`** gives `403`, and cancels nothing, when the refund cannot be paid at the moment.
+- **`PUT /api/payment/{id}`** gives `409` for a paid order. Cancel the order with `PUT /api/order/{id}` instead.
+- **`PUT /api/order/{id}`** gives `409`, and cancels nothing, when the refund cannot be paid at the moment.
 - **`POST /api/wallet/withdraw`** needs a whole amount in dong.
-- **`POST /api/wallet/external-transaction/{id}/accept`** and **`/reject`** give `403` when the withdrawal was already decided.
+- **`POST /api/wallet/external-transaction/{id}/accept`** and **`/reject`** give `409` when the withdrawal was already decided.
 - **`PUT /api/system`** gives `400` for a negative value, a fee above 100 or an unknown id.
 - **`PUT /api/tour/scheduleticket/{id}`** gives `400` for negative values and for fewer tickets than are already sold.
 - **Ratings** no longer change a booking to `Completed`; the settlement does.

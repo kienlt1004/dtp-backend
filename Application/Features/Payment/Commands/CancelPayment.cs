@@ -1,5 +1,6 @@
 ﻿using Application.Contracts;
 using Application.Contracts.Persistence;
+using Domain.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -30,7 +31,7 @@ public class CancelPaymentHandler(
             // A paid order is cancelled through the order, which knows about refunds
             if (!payment.IsPending())
             {
-                throw new AggregateException($"Can't cancel this payment. Status: {payment.Status}");
+                throw new ConflictException($"Can't cancel this payment. Status: {payment.Status}");
             }
 
             await cancellation.CancelByCustomerAsync(bookingId.Value, null, cancellationToken);

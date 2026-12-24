@@ -4,6 +4,7 @@ using Domain.DataModel;
 using Domain.Entities;
 using Domain.ValueObject;
 using Infrastructure.Common.Extensions;
+using Infrastructure.Repositories.MessageBroker;
 using MediatR;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -51,8 +52,7 @@ public class DtpDbContext(DbContextOptions<DtpDbContext> options, IMediator medi
     public virtual DbSet<SystemSetting> SystemSetting { get; set; }
     public virtual DbSet<Settlement> Settlements { get; set; }
     public virtual DbSet<PaymentReceipt> PaymentReceipts { get; set; }
-
-    private readonly List<INotification> _pendingEvents = new();
+    public virtual DbSet<OutboxMessage> OutboxMessages { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -67,30 +67,14 @@ public class DtpDbContext(DbContextOptions<DtpDbContext> options, IMediator medi
     }
     
     /// <summary>
-    /// Domain events send emails and notifications, so inside a transaction they wait until <see cref="UnitOfWork"/>
-    /// committed it. Nobody should be told about something that was rolled back.
+    /// Handlers of domain events run before the save, so the messages they publish are part of the same transaction. What
+    /// must not happen before the commit, such as a push notification, belongs in <see cref="UnitOfWork.AfterCommit"/>.
     /// </summary>
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        var domainEvents = this.TakeDomainEvents();
-        var result = await base.SaveChangesAsync(cancellationToken);
-
-        if (Database.CurrentTransaction is not null)
-        {
-            _pendingEvents.AddRange(domainEvents);
-            return result;
-        }
-
-        foreach (var domainEvent in domainEvents)
+        foreach (var domainEvent in this.TakeDomainEvents())
             await mediator.Publish(domainEvent, cancellationToken);
 
-        return result;
-    }
-
-    internal IReadOnlyList<INotification> TakePendingEvents()
-    {
-        var events = _pendingEvents.ToList();
-        _pendingEvents.Clear();
-        return events;
+        return await base.SaveChangesAsync(cancellationToken);
     }
 }

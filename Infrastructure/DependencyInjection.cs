@@ -44,6 +44,7 @@ public static class DependencyInjection
         
         services.Configure<JwtSettings>(jwtSettings);
         services.Configure<CloudinarySettings>(cloudinarySettings);
+        services.Configure<OutboxSettings>(environmentSection.GetSection("Outbox"));
         
         services.AddDbContext<DtpDbContext>((sp, options) =>
         {
@@ -103,6 +104,10 @@ public static class DependencyInjection
         services.AddScoped<IUserContextService, UserContextService>();
         services.AddSingleton<ICloudinaryService, CloudinaryService>();
         services.AddTransient<IEventBus, EventBus>();
+        services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
+        services.AddSingleton<OutboxSerializer>();
+        services.AddSingleton<OutboxSignal>();
+        services.AddHostedService<OutboxDispatcher>();
         services.AddScoped<AuditableEntityInterceptor>();
         services.AddScoped<IHangfireJobService, HangfireJobService>();
         services.AddScoped<IOrderJobService, OrderJobService>();

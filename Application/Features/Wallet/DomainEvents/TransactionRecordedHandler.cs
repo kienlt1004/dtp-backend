@@ -36,7 +36,7 @@ public class TransactionRecordedHandler(
                 notification.TransactionCode,
                 notification.AvailableBalance,
                 notification.Description), cancellationToken);
-            logger.LogInformation($"Publish Transaction {notification.TransactionCode} recorded");
+            logger.LogInformation($"Queued Transaction {notification.TransactionCode} recorded");
         }
     }
 }

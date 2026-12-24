@@ -154,7 +154,7 @@ public class WalletOtpTests(ApiFixture fixture)
 
         // Neither the same nor the opposite decision can follow, not even several at once
         var repeated = await Task.WhenAll(new[] { "accept", "reject", "reject", "accept" }.Select(DecideAsync));
-        Assert.All(repeated, x => Assert.Equal(HttpStatusCode.Forbidden, x));
+        Assert.All(repeated, x => Assert.Equal(HttpStatusCode.Conflict, x));
         Assert.Equal(balance, await GetBalanceAsync(user.Id));
         Assert.Equal(status, await GetStatusAsync());
         await money.AssertBalancedAsync(fixture);

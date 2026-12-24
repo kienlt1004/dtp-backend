@@ -180,7 +180,7 @@ public class UserTests(ApiFixture fixture)
 
         Assert.Equal(HttpStatusCode.BadRequest, await CreateAsync(admin, userName, "Root", companyId));
         Assert.Equal(HttpStatusCode.BadRequest, await CreateAsync(admin, userName, null, companyId));
-        Assert.Equal(HttpStatusCode.BadRequest, await CreateAsync(admin, userName, ApplicationRole.OPERATOR, Guid.NewGuid()));
+        Assert.Equal(HttpStatusCode.NotFound, await CreateAsync(admin, userName, ApplicationRole.OPERATOR, Guid.NewGuid()));
         Assert.Equal(before, await fixture.GetDatabaseStateAsync());
 
         Assert.Equal(HttpStatusCode.OK, await CreateAsync(admin, userName, ApplicationRole.OPERATOR, companyId));

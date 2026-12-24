@@ -27,13 +27,15 @@ public class ApiResponse<T>
         new(false, message, default, statusCode, errors);
 
     /// <summary>
-    /// Returns business messages to the client. Anything else is logged and replaced by a generic message.
+    /// Returns business messages to the client. Anything else is logged and replaced by a generic message. The status is
+    /// the same as when the exception is not caught, see <see cref="ExceptionExtensions.GetStatusCode"/>.
     /// </summary>
-    public static ApiResponse<T> FromException(Exception exception, ILogger logger, int statusCode = 400)
+    public static ApiResponse<T> FromException(Exception exception, ILogger logger)
     {
-        if (exception.IsBusinessError()) return Failure("An error occurred", statusCode, [exception.Message]);
+        var error = exception.AsBusinessError();
+        if (error is null) logger.LogError(exception, "Unexpected error, trace {TraceId}", ExceptionExtensions.CurrentTraceId);
+        else if (error != exception) logger.LogWarning(exception, "The database refused a change");
 
-        logger.LogError(exception, "Unexpected error");
-        return Failure("An error occurred", statusCode, [ExceptionExtensions.GenericMessage]);
+        return Failure("An error occurred", error.GetStatusCode(), [error?.Message ?? ExceptionExtensions.GenericMessage]);
     }
 }

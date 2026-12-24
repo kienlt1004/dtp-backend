@@ -21,7 +21,7 @@ public class SeatTests(ApiFixture fixture)
         var results = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => OrderAsync(client, tour)));
 
         Assert.Equal(10, results.Count(x => x == HttpStatusCode.Created));
-        Assert.Equal(40, results.Count(x => x == HttpStatusCode.Forbidden));
+        Assert.Equal(40, results.Count(x => x == HttpStatusCode.Conflict));
         Assert.Equal(10, await CountSoldAsync(tour));
     }
 
@@ -39,8 +39,8 @@ public class SeatTests(ApiFixture fixture)
         Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(tour.ScheduleId, (tour.TicketTypeId, 1)));
         Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(tour.ScheduleId, (other.TicketTypeId, 1)));
         Assert.Equal(HttpStatusCode.NotFound, await SendAsync(Guid.NewGuid(), (tour.TicketTypeId, 2)));
-        Assert.Equal(HttpStatusCode.Forbidden, await SendAsync(tour.ScheduleId, (tour.TicketTypeId, 3), (tour.TicketTypeId, 3)));
-        Assert.Equal(HttpStatusCode.Forbidden,
+        Assert.Equal(HttpStatusCode.Conflict, await SendAsync(tour.ScheduleId, (tour.TicketTypeId, 3), (tour.TicketTypeId, 3)));
+        Assert.Equal(HttpStatusCode.Conflict,
             await SendAsync(tour.ScheduleId, (tour.TicketTypeId, int.MaxValue), (tour.TicketTypeId, int.MaxValue)));
         Assert.Equal(0, await CountSoldAsync(tour));
 
@@ -74,7 +74,7 @@ public class SeatTests(ApiFixture fixture)
         Assert.Equal(HttpStatusCode.BadRequest, await SetCapacityAsync(-1));
         Assert.Equal(HttpStatusCode.BadRequest, await SetCapacityAsync(3));
         Assert.Equal(HttpStatusCode.OK, await SetCapacityAsync(4));
-        Assert.Equal(HttpStatusCode.Forbidden, await OrderAsync(client, tour));
+        Assert.Equal(HttpStatusCode.Conflict, await OrderAsync(client, tour));
 
         async Task<HttpStatusCode> SetCapacityAsync(int capacity)
         {

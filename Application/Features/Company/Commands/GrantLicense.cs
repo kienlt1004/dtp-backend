@@ -43,7 +43,7 @@ public class GrantLicenseCommandHandler(
             ), cancellationToken);
 
             logger.LogInformation(
-                "Published UserCreated event to queue: Name={Name}, UserName={UserName}, Email={Email}",
+                "Queued UserCreated event: Name={Name}, UserName={UserName}, Email={Email}",
                 staff.Name,
                 staff.UserName,
                 staff.Email

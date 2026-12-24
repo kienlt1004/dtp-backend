@@ -35,7 +35,7 @@ public class RequestTransactionTests(ApiFixture fixture)
         failing.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
         using var response = await failing.SendJsonAsync("POST", "/api/order", TestData.OrderRequest(tour));
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.False(await fixture.ExecuteDbAsync(db => db.TourBookings.AnyAsync(x => x.UserId == user.Id)));
         Assert.Equal(1, await fixture.ExecuteDbAsync(db =>
             db.Baskets.Where(x => x.UserId == user.Id).SelectMany(x => x.Items).CountAsync()));

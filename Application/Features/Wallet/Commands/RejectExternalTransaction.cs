@@ -37,20 +37,17 @@ public class RejectExternalTransactionHandler(
             await ledger.ReturnWithdrawalAsync(externalTransaction.UserId, externalTransaction.Amount,
                 $"Yêu cầu rút tiền {externalTransaction.ExternalTransactionCode} bị từ chối", cancellationToken);
 
-            unitOfWork.AfterCommit(async () =>
+            await eventBus.PublishAsync(new WithdrawRejected
             {
-                await eventBus.PublishAsync(new WithdrawRejected
-                {
-                    Amount = externalTransaction.Amount,
-                    Description = externalTransaction.Description,
-                    ExternalTransactionCode = externalTransaction.ExternalTransactionCode,
-                    TransactionCode = externalTransaction.TransactionCode,
-                    Email = externalTransaction.User.Email,
-                    UserName = externalTransaction.User.UserName,
-                    CreatedAt = externalTransaction.CreatedAt,
-                    Remark = request.Remark
-                }, cancellationToken);
-                logger.LogInformation($"Publish RejectExternalTransaction {nameof(WithdrawRejected)} paid {request.Id}");
-            });
+                Amount = externalTransaction.Amount,
+                Description = externalTransaction.Description,
+                ExternalTransactionCode = externalTransaction.ExternalTransactionCode,
+                TransactionCode = externalTransaction.TransactionCode,
+                Email = externalTransaction.User.Email,
+                UserName = externalTransaction.User.UserName,
+                CreatedAt = externalTransaction.CreatedAt,
+                Remark = request.Remark
+            }, cancellationToken);
+            logger.LogInformation($"Queued RejectExternalTransaction {nameof(WithdrawRejected)} paid {request.Id}");
         }, cancellationToken);
 }

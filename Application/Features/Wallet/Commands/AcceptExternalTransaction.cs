@@ -29,19 +29,16 @@ public class AcceptExternalTransactionHandler(
             externalTransaction.AcceptWithdrawal();
             await context.SaveChangesAsync(cancellationToken);
 
-            unitOfWork.AfterCommit(async () =>
+            await eventBus.PublishAsync(new Withdrawn
             {
-                await eventBus.PublishAsync(new Withdrawn
-                {
-                    Amount = externalTransaction.Amount,
-                    Description = externalTransaction.Description,
-                    ExternalTransactionCode = externalTransaction.ExternalTransactionCode,
-                    TransactionCode = externalTransaction.TransactionCode,
-                    Email = externalTransaction.User.Email,
-                    UserName = externalTransaction.User.UserName,
-                    CreatedAt = externalTransaction.CreatedAt,
-                }, cancellationToken);
-                logger.LogInformation($"Publish AcceptExternalTransaction {nameof(Withdrawn)} paid {request.Id}");
-            });
+                Amount = externalTransaction.Amount,
+                Description = externalTransaction.Description,
+                ExternalTransactionCode = externalTransaction.ExternalTransactionCode,
+                TransactionCode = externalTransaction.TransactionCode,
+                Email = externalTransaction.User.Email,
+                UserName = externalTransaction.User.UserName,
+                CreatedAt = externalTransaction.CreatedAt,
+            }, cancellationToken);
+            logger.LogInformation($"Queued AcceptExternalTransaction {nameof(Withdrawn)} paid {request.Id}");
         }, cancellationToken);
 }

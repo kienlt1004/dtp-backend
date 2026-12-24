@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Application.Features.Company.Commands;
 
-public record UpdateCompanyCommand(Guid Id, string Name, string Email, string Phone, string Address, string TaxCode, double CommissionRate)
+public record UpdateCompanyCommand(Guid Id, string Name, string Email, string Phone, string Address, string TaxCode, double? CommissionRate)
     : IRequest<ApiResponse<bool>>;
 
 public class UpdateCompanyValidator : AbstractValidator<UpdateCompanyCommand>
@@ -17,13 +17,13 @@ public class UpdateCompanyValidator : AbstractValidator<UpdateCompanyCommand>
         var repository = companyRepository;
         
         RuleFor(x => x.Name)
-            .MustAsync(async (name, cancellation) => await repository.ExistsByNameAsync(name))
+            .MustAsync(async (command, name, cancellation) => await repository.IsNameFreeAsync(name, command.Id))
             .WithMessage("Company with this name already exists.")
             .NotEmpty().WithMessage("Name is required.")
             .MaximumLength(100).WithMessage("Name must not exceed 100 characters.");
         
         RuleFor(x => x.CommissionRate)
-            .NotEmpty().WithMessage("Commission Rate is required.")
+            .NotNull().WithMessage("Commission Rate is required.")
             .InclusiveBetween(0, 100).WithMessage("Commission Rate must be between 0 and 100.")
             .When(_ => isAdmin);
         
@@ -32,8 +32,8 @@ public class UpdateCompanyValidator : AbstractValidator<UpdateCompanyCommand>
             .MaximumLength(100).WithMessage("Address must not exceed 100 characters.");
 
         RuleFor(x => x.Email)
-            .MustAsync(async (email, cancellation) =>
-                await repository.ExistsByEmailAsync(email))
+            .MustAsync(async (command, email, cancellation) => await repository.IsEmailFreeAsync(email, command.Id))
+            .WithMessage("Company with this email already exists.")
             .NotEmpty().WithMessage("Email is required.")
             .EmailAddress().WithMessage("A valid email is required.");
 
@@ -72,13 +72,13 @@ public class UpdateCompanyCommandHandler(ICompanyRepository companyRepository, I
 
         if (company == null)
         {
-            return ApiResponse<bool>.Failure("Company not found");
+            return ApiResponse<bool>.Failure("Company not found", 404);
         }
 
         try
         {
-            company.UpdateDetails(request.Name, request.Email, request.Phone, request.TaxCode,
-                isAdmin ? request.CommissionRate : company.CommissionRate);
+            company.UpdateDetails(request.Name, request.Email, request.Phone, request.Address, request.TaxCode,
+                isAdmin ? request.CommissionRate!.Value : company.CommissionRate);
             await companyRepository.UpsertCompanyAsync(company);
             return ApiResponse<bool>.SuccessResult(true, "Company updated successfully");
         }
