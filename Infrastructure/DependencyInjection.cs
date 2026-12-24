@@ -119,6 +119,7 @@ public static class DependencyInjection
         services.AddScoped<CacheEvictionInterceptor>();
         services.AddScoped<IHangfireJobService, HangfireJobService>();
         services.AddScoped<IOrderJobService, OrderJobService>();
+        services.AddScoped<IDepositJobService, DepositJobService>();
         services.AddScoped<IFcmService, FcmService>();
 
         services.AddAuthentication(item =>

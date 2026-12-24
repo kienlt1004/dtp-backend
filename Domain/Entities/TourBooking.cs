@@ -12,6 +12,10 @@ public partial class TourBooking : Entity
     public string Code { get; private set; }
 
     public long RefCode { get; private set; }
+
+    // Saved together with this booking, see OrderCode
+    private OrderCode? _allocatedCode;
+
     public string Name { get; private set; }
 
     public string PhoneNumber { get; private set; }
@@ -67,6 +71,7 @@ public partial class TourBooking : Entity
     {
         Code = StringExtensions.GenerateOrderCode();
         RefCode = Code.ToLong();
+        _allocatedCode = new OrderCode(RefCode);
     }
 
     public void ExpiresWith(string cancellationJobId) => CancellationJobId = cancellationJobId;

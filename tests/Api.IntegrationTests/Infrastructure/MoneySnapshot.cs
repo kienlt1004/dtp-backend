@@ -24,7 +24,8 @@ public class MoneySnapshot
 
     /// <summary>
     /// Every balance has to be explained by the transactions of that wallet, no wallet may be negative, and all wallets
-    /// together may only have gained what came in from outside minus what was withdrawn.
+    /// together may only have gained what came in from outside minus what was withdrawn. Every reported transfer has one
+    /// transaction, and a deposit has received exactly what its transfers add up to.
     /// </summary>
     public Task AssertBalancedAsync(ApiFixture fixture) => fixture.ExecuteDbAsync(async db =>
     {
@@ -42,11 +43,31 @@ public class MoneySnapshot
                 $"Wallet {wallet.Id} has {wallet.Balance}, but its transactions add up to {expected}");
             Assert.True(wallet.Balance >= 0, $"Wallet {wallet.Id} is negative: {wallet.Balance}");
             if (own.Count > 0) Assert.Contains(own, x => x.AfterTransactionBalance == wallet.Balance);
+
+            // Each transaction starts with the balance that the one before it left. Their order is not stored exactly
+            Assert.Equal(
+                own.Select(x => x.AfterTransactionBalance).Append(_balances.GetValueOrDefault(wallet.Id)).Order(),
+                own.Select(x => x.AfterTransactionBalance - EffectOnWallet(x.Type) * x.Amount).Append(wallet.Balance).Order());
         }
 
         var gained = wallets.Sum(x => x.Balance) - _balances.Values.Sum();
         Assert.Equal(transactions.Sum(x => MoneyFromOutside(x.Type) * x.Amount), gained);
         Assert.Equal(transactions.Count, transactions.Select(x => x.TransactionCode).Distinct().Count());
+
+        var receipts = await db.PaymentReceipts.AsNoTracking().ToListAsync();
+        foreach (var receipt in receipts)
+        {
+            Assert.True(receipt.BookingId is null != receipt.DepositRequestId is null);
+            var transaction = await db.Transactions.AsNoTracking().SingleAsync(x => x.TransactionCode == receipt.TransactionCode);
+            Assert.Equal((receipt.Amount, receipt.CreditedToWallet ? TransactionType.Deposit : TransactionType.ThirdPartyPayment),
+                (transaction.Amount, transaction.Type));
+        }
+
+        Assert.Equal(receipts.Count, receipts.Select(x => x.TransactionCode).Distinct().Count());
+        foreach (var deposit in await db.DepositRequests.AsNoTracking().ToListAsync())
+        {
+            Assert.Equal(receipts.Where(x => x.DepositRequestId == deposit.Id).Sum(x => x.Amount), deposit.ReceivedAmount);
+        }
     });
 
     private static int EffectOnWallet(TransactionType type) => type switch

@@ -85,6 +85,10 @@ public class UnitOfWork(DtpDbContext context, ILogger<UnitOfWork> logger) : IUni
             $"SELECT * FROM `ExternalTransaction` WHERE `Id` = {externalTransactionId} FOR UPDATE",
             (x, y) => x.Id == y.Id, cancellationToken);
 
+    public Task LockDepositAsync(Guid depositId, CancellationToken cancellationToken = default) =>
+        LockAsync<DepositRequest>($"SELECT * FROM `DepositRequests` WHERE `Id` = {depositId} FOR UPDATE",
+            (x, y) => x.Id == y.Id, cancellationToken);
+
     public async Task<IReadOnlyDictionary<Guid, Wallet>> LockWalletsAsync(IEnumerable<Guid> walletIds,
         CancellationToken cancellationToken = default)
     {

@@ -286,6 +286,62 @@ namespace Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Domain.Entities.DepositRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("CheckoutUrl")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime?>("LastModified")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("LastModifiedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("OrderCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PaymentLinkId")
+                        .HasColumnType("longtext");
+
+                    b.Property<decimal>("ReceivedAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("varchar(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderCode")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "CreatedAt");
+
+                    b.ToTable("DepositRequests");
+                });
+
             modelBuilder.Entity("Domain.Entities.Destination", b =>
                 {
                     b.Property<Guid>("Id")
@@ -519,6 +575,16 @@ namespace Infrastructure.Migrations
                     b.ToTable("Feedbacks");
                 });
 
+            modelBuilder.Entity("Domain.Entities.OrderCode", b =>
+                {
+                    b.Property<long>("Code")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("OrderCodes");
+                });
+
             modelBuilder.Entity("Domain.Entities.Payment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -583,7 +649,7 @@ namespace Infrastructure.Migrations
                     b.Property<decimal>("Amount")
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<Guid>("BookingId")
+                    b.Property<Guid?>("BookingId")
                         .HasColumnType("char(36)");
 
                     b.Property<DateTime>("CreatedAt")
@@ -591,6 +657,9 @@ namespace Infrastructure.Migrations
 
                     b.Property<bool>("CreditedToWallet")
                         .HasColumnType("tinyint(1)");
+
+                    b.Property<Guid?>("DepositRequestId")
+                        .HasColumnType("char(36)");
 
                     b.Property<long>("OrderCode")
                         .HasColumnType("bigint");
@@ -607,6 +676,8 @@ namespace Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BookingId");
+
+                    b.HasIndex("DepositRequestId");
 
                     b.HasIndex("OrderCode", "Reference")
                         .IsUnique();
@@ -1579,6 +1650,23 @@ namespace Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Domain.Entities.DepositRequest", b =>
+                {
+                    b.HasOne("Domain.Entities.OrderCode", "_allocatedCode")
+                        .WithOne()
+                        .HasForeignKey("Domain.Entities.DepositRequest", "OrderCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("_allocatedCode");
+                });
+
             modelBuilder.Entity("Domain.Entities.DestinationActivity", b =>
                 {
                     b.HasOne("Domain.Entities.TourDestination", "Destination")
@@ -1636,8 +1724,12 @@ namespace Infrastructure.Migrations
                     b.HasOne("Domain.Entities.TourBooking", null)
                         .WithMany()
                         .HasForeignKey("BookingId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Domain.Entities.DepositRequest", null)
+                        .WithMany()
+                        .HasForeignKey("DepositRequestId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Domain.Entities.Rating", b =>
@@ -1742,6 +1834,12 @@ namespace Infrastructure.Migrations
 
             modelBuilder.Entity("Domain.Entities.TourBooking", b =>
                 {
+                    b.HasOne("Domain.Entities.OrderCode", "_allocatedCode")
+                        .WithOne()
+                        .HasForeignKey("Domain.Entities.TourBooking", "RefCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Domain.Entities.TourSchedule", "TourSchedule")
                         .WithMany("TourBookings")
                         .HasForeignKey("TourScheduleId")
@@ -1757,6 +1855,8 @@ namespace Infrastructure.Migrations
                     b.Navigation("TourSchedule");
 
                     b.Navigation("User");
+
+                    b.Navigation("_allocatedCode");
                 });
 
             modelBuilder.Entity("Domain.Entities.TourDestination", b =>

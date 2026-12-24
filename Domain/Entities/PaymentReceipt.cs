@@ -15,7 +15,11 @@ public class PaymentReceipt
 
     public decimal Amount { get; private set; }
 
-    public Guid BookingId { get; private set; }
+    /// <summary>Null when the transfer was for a deposit.</summary>
+    public Guid? BookingId { get; private set; }
+
+    /// <summary>Null when the transfer was for a booking.</summary>
+    public Guid? DepositRequestId { get; private set; }
 
     /// <summary>The transaction in the wallet of the customer.</summary>
     public string TransactionCode { get; private set; } = null!;
@@ -40,4 +44,16 @@ public class PaymentReceipt
         CreditedToWallet = creditedToWallet;
         CreatedAt = now.UtcDateTime;
     }
+
+    public static PaymentReceipt ForDeposit(long orderCode, string reference, decimal amount, Guid depositRequestId,
+        string transactionCode, DateTimeOffset now) => new()
+    {
+        OrderCode = orderCode,
+        Reference = reference,
+        Amount = amount,
+        DepositRequestId = depositRequestId,
+        TransactionCode = transactionCode,
+        CreditedToWallet = true,
+        CreatedAt = now.UtcDateTime
+    };
 }

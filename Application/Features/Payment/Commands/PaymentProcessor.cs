@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+﻿using System.ComponentModel.DataAnnotations;
 using Application.Contracts;
 using Application.Contracts.Payments;
 using Application.Contracts.Persistence;
@@ -21,18 +21,21 @@ public record PaymentProcessor : IRequest<Option<string>>
     public Guid BookingId { get; init; }
     public required UriResponse ResponseUrl { get; init; }
 
-    [JsonIgnore] public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.PayOs;
+    /// <summary>PayOS when it is missing. Paying from the wallet needs an OTP, which the endpoint checks.</summary>
+    [EnumDataType(typeof(PaymentMethod))]
+    public PaymentMethod? Method { get; init; }
 }
 
 /// <summary>
 /// Creates the PayOS link of an order. The order is reserved first and the link is requested without a transaction, so
-/// no lock waits for PayOS and a second request cannot create a second link.
+/// no lock waits for PayOS and a second request cannot create a second link. <see cref="WalletPayment"/> needs no link.
 /// </summary>
 public class PaymentProcessorHandler(
     IDtpDbContext context,
     IUnitOfWork unitOfWork,
     IUserContextService service,
     IPaymentGateway gateway,
+    WalletPayment walletPayment,
     TimeProvider clock,
     ILogger<PaymentProcessorHandler> logger)
     : IRequestHandler<PaymentProcessor, Option<string>>
@@ -45,11 +48,12 @@ public class PaymentProcessorHandler(
             return Option.None;
         }
 
-        var order = await unitOfWork.ExecuteAsync(() => ReserveAsync(request.BookingId, cancellationToken),
-            cancellationToken);
+        var order = request.Method == PaymentMethod.InApp
+            ? await walletPayment.PayAsync(request.BookingId, cancellationToken)
+            : await unitOfWork.ExecuteAsync(() => ReserveAsync(request.BookingId, cancellationToken), cancellationToken);
         if (order.IsPaid())
         {
-            // There is nothing to pay, so the client is sent to where PayOS would send it after a payment
+            // There is nothing left to pay, so the client is sent to where PayOS would send it after a payment
             var separator = request.ResponseUrl.ReturnUrl.Contains('?') ? '&' : '?';
             return $"{request.ResponseUrl.ReturnUrl}{separator}code=00&cancel=false&status=PAID&orderCode={order.RefCode}";
         }
@@ -135,6 +139,9 @@ public class PaymentProcessorHandler(
         {
             throw new ConflictException("The order was cancelled");
         }
+
+        // Paid from the wallet meanwhile, so nobody may get the link
+        if (payment.Method == PaymentMethod.InApp) throw new ConflictException("The order is already paid");
 
         payment.AssignLink(link.Id);
         await context.SaveChangesAsync(CancellationToken.None);
