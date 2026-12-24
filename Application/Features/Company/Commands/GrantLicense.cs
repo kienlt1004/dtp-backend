@@ -1,6 +1,5 @@
 using Application.Common;
 using Application.Contracts.Authentication;
-using Application.Contracts.Caching;
 using Application.Contracts.EventBus;
 using Application.Contracts.Persistence;
 using Application.Messaging;
@@ -16,8 +15,7 @@ public class GrantLicenseCommandHandler(
     ICompanyRepository companyRepository,
     IEventBus eventBus,
     ILogger<GrantLicenseCommandHandler> logger,
-    IAuthenticationService authenticationService,
-    IRedisCacheService redisCache)
+    IAuthenticationService authenticationService)
     : IRequestHandler<GrantLicenseCommand, ApiResponse<bool>>
 {
     public async Task<ApiResponse<bool>> Handle(GrantLicenseCommand request, CancellationToken cancellationToken)
@@ -29,7 +27,6 @@ public class GrantLicenseCommandHandler(
 
         try
         {
-            const string cacheKey = "GetAllCompanies";
             var result = await companyRepository.GrantCompanyAsync(request.CompanyId);
             var staff = result.Operator;
 
@@ -45,7 +42,6 @@ public class GrantLicenseCommandHandler(
             logger.LogInformation("Queued the account email for user {UserId} of company {CompanyId}", staff.Id,
                 request.CompanyId);
 
-            await redisCache.RemoveDataAsync(cacheKey);
             return ApiResponse<bool>.SuccessResult(true, "Company Already Granted License");
         }
         catch (Exception ex)

@@ -22,10 +22,8 @@ public class OrderJobService(
     TimeProvider clock
 ) : IOrderJobService
 {
-    public void ScheduleCancelOrder(Guid bookingId)
-    {
+    public string ScheduleCancelOrder(Guid bookingId) =>
         jobClient.Schedule(() => CancelOrder(bookingId), TimeSpan.FromHours(1));
-    }
 
     public void PaidCheck(string? jobId)
     {

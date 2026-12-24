@@ -5,11 +5,13 @@ using Application.Contracts.EventBus;
 using Application.Contracts.Firebase;
 using Application.Contracts.Payments;
 using Hangfire.Logging;
+using Infrastructure.Contexts;
 using Infrastructure.Repositories.MessageBroker;
 using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Net.payOS;
@@ -25,6 +27,7 @@ public class DtpWebApplicationFactory(
     public RecordingPaymentGateway Payments { get; } = new();
     public RecordingMessagePublisher Broker { get; } = new();
     public TestClock Clock { get; } = new();
+    public QueryRecorder Queries { get; } = new();
 
     /// <summary>Everything that was handed to the outbox. What really was sent is in <see cref="Broker"/>.</summary>
     public ConcurrentQueue<object> PublishedMessages { get; } = new();
@@ -50,6 +53,7 @@ public class DtpWebApplicationFactory(
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
+            services.ConfigureDbContext<DtpDbContext>(options => options.AddInterceptors(Queries));
             services.RemoveAll<IFcmService>();
             services.AddSingleton<IFcmService>(Fcm);
             services.RemoveAll<ICloudinaryService>();

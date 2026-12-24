@@ -54,7 +54,7 @@ public static class DependencyInjection
             options.UseMySQL(connectionString)
                 // It repeats refused values, such as email addresses. Whoever handles the exception logs it
                 .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.SaveChangesFailed))
-                .AddInterceptors(sp.GetService<AuditableEntityInterceptor>());
+                .AddInterceptors(sp.GetService<AuditableEntityInterceptor>(), sp.GetRequiredService<CacheEvictionInterceptor>());
         });
 
         var redisConfig = new ConfigurationOptions
@@ -85,10 +85,12 @@ public static class DependencyInjection
             })
             .AddEntityFrameworkStores<DtpDbContext>()
             .AddDefaultTokenProviders();
+        services.AddSharedKeyRing();
 
         services.AddScoped<IAuthenticationService, AuthenticationService>();
         services.AddScoped<IAuthenticatorService, AuthenticatorService>();
-        services.AddScoped<IRedisCacheService, RedisCacheService>();
+        services.AddSingleton<RedisCacheService>();
+        services.AddSingleton<IRedisCacheService>(sp => sp.GetRequiredService<RedisCacheService>());
         services.AddScoped<ISystemSettingService, SystemSettingService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<ITourScheduleRepository, TourScheduleRepository>();
@@ -114,9 +116,9 @@ public static class DependencyInjection
         services.AddSingleton<OutboxSignal>();
         services.AddHostedService<OutboxDispatcher>();
         services.AddScoped<AuditableEntityInterceptor>();
+        services.AddScoped<CacheEvictionInterceptor>();
         services.AddScoped<IHangfireJobService, HangfireJobService>();
         services.AddScoped<IOrderJobService, OrderJobService>();
-        services.AddScoped<IHangfireStorageService, HangfireStorageService>();
         services.AddScoped<IFcmService, FcmService>();
 
         services.AddAuthentication(item =>

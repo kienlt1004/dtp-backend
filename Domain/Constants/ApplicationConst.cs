@@ -9,6 +9,7 @@ public static class ApplicationConst
     public const string OtpAttemptPrefix = "OA";
     public const string OtpUsedPrefix = "OU";
     public const string HangfirePrefix = "HF";
+    public const string OutputCachePrefix = "OC";
 
 
     public const string GmailDomain = "@gmail.com";

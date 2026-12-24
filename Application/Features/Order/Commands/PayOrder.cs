@@ -19,7 +19,6 @@ public class PayOrderHandler(
     IDtpDbContext context,
     IUnitOfWork unitOfWork,
     WalletLedger ledger,
-    IHangfireStorageService storageService,
     IOrderJobService jobService,
     TimeProvider clock,
     ILogger<PayOrderHandler> logger) : IRequestHandler<PayOrder>
@@ -70,7 +69,7 @@ public class PayOrderHandler(
             payment!.PurchaseBooking(transactionCode, request.RefCode);
             unitOfWork.AfterCommit(() =>
             {
-                jobService.PaidCheck(storageService.GetScheduleJobIdByArgId(nameof(IOrderJobService.CancelOrder), booking.Id));
+                jobService.PaidCheck(booking.CancellationJobId);
                 return Task.CompletedTask;
             });
         }

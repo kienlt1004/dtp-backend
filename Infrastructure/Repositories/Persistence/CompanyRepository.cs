@@ -1,5 +1,6 @@
 using Application.Contracts.Persistence;
 using Application.Extensions;
+using Application.Features.Company.Queries;
 using Application.Features.Payment;
 using Domain.Common;
 using Domain.Constants;
@@ -57,12 +58,11 @@ public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userMan
         return (user, initialPassword);
     }
 
-    public async Task<IEnumerable<Company>> GetCompaniesAsync() =>
-        await dbContext.Companies
+    public Task<List<CompanyDto>> GetCompaniesAsync() =>
+        dbContext.Companies
             .OrderBy(c => c.Name)
-            .Include(x => x.Staffs)
-            .Include(x => x.Tours)
-            .AsNoTracking()
+            .Select(c => new CompanyDto(c.Id, c.Name, c.Phone, c.Email, c.TaxCode, c.Address, c.Licensed,
+                c.Staffs.Count, c.Tours.Count, c.CommissionRate, c.IsDeleted))
             .ToListAsync();
 
     public async Task<Company?> GetCompanyAsync(Guid id, bool noTracking) =>

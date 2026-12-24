@@ -1,6 +1,5 @@
 using Application.Common;
 using Application.Contracts;
-using Application.Contracts.Caching;
 using Application.Contracts.Firebase;
 using Application.Contracts.Persistence;
 using Domain.Constants;
@@ -50,13 +49,12 @@ public class CreateCompanyValidator : AbstractValidator<CreateCompanyCommand>
     }
 }
 
-public class CreateCompanyCommandHandler(ICompanyRepository companyRepository, IRedisCacheService redisCache, IFcmService fcmService,
+public class CreateCompanyCommandHandler(ICompanyRepository companyRepository, IFcmService fcmService,
     IUserContextService userContext, ILogger<CreateCompanyCommandHandler> logger)
     : IRequestHandler<CreateCompanyCommand, ApiResponse<bool>>
 {
     public async Task<ApiResponse<bool>> Handle(CreateCompanyCommand request, CancellationToken cancellationToken)
     {
-        const string cacheKey = "GetAllCompanies";
         // Companies register themselves, so only an admin may choose the commission
         var isAdmin = userContext.IsAdminRole();
 
@@ -67,7 +65,6 @@ public class CreateCompanyCommandHandler(ICompanyRepository companyRepository, I
   
             await companyRepository.UpsertCompanyAsync(newCompany);
 
-            await redisCache.RemoveDataAsync(cacheKey);
             await fcmService.SendToRoleAsync(ApplicationRole.ADMIN, "Yêu cầu tạo công ty", $"Một công ty mới tên {request.Name} yêu cầu tạo được cấp phép.");
             return ApiResponse<bool>.SuccessResult(true, "Company created successfully");
         }

@@ -5,16 +5,6 @@ namespace Application.Features.Users.Mapping;
 
 public static class UserMappingExtensions
 {
-    public static UserDto MapToUserDto(this User entity, string role) =>
-        new(
-            entity.Id,
-            entity.UserName ?? "N/A",
-            entity.Email ?? "N/A",
-            entity.Company?.Name ?? "N/A",
-            role,
-            entity.IsActive
-        );
-
     public static UserDetailDto MapToUserDetailDto(this User entity, string role) =>
         new(
             entity.Id,
