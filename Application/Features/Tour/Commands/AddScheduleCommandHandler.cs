@@ -2,6 +2,7 @@
 using Application.Contracts;
 using Application.Contracts.Persistence;
 using Domain.Entities;
+using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,8 +13,19 @@ namespace Application.Features.Tour.Commands
         Guid TourId,
         DateTime OpenDay,
         DateTime CloseDay,
-        string ScheduleFrequency // "daily", "weekly", "monthly"
+        string ScheduleFrequency, // "daily", "weekly", "monthly"
+        int? Capacity = null, // cho các loại vé không có trong TicketCapacities, để trống thì dùng mặc định
+        List<TicketCapacity>? TicketCapacities = null
     ) : IRequest<ApiResponse<string>>;
+
+    public class AddScheduleCommandValidator : AbstractValidator<AddScheduleCommand>
+    {
+        public AddScheduleCommandValidator()
+        {
+            RuleFor(x => x.Capacity).MustBeValidCapacity();
+            RuleFor(x => x.TicketCapacities).MustBeValidCapacities();
+        }
+    }
 
     public class AddScheduleHandler : IRequestHandler<AddScheduleCommand, ApiResponse<string>>
     {
@@ -43,6 +55,13 @@ namespace Application.Features.Tour.Commands
             {
                 return ApiResponse<string>.Failure("Tour not found", 404);
             }
+
+            var capacities = (request.TicketCapacities ?? []).ToDictionary(x => x.TicketTypeId, x => x.Capacity);
+            if (capacities.Keys.Except(tour.Tickets.Select(x => x.Id)).Any())
+            {
+                return ApiResponse<string>.Failure(ScheduleCapacity.UnknownTypeMessage, 404);
+            }
+            var defaultCapacity = request.Capacity ?? TourScheduleTicket.DefaultCapacity;
 
             // Cast _context sang DbContext để sử dụng Entry cho các thuộc tính private
             var dbContext = _context as DbContext;
@@ -77,8 +96,8 @@ namespace Application.Features.Tour.Commands
                     // Với mỗi TicketType của Tour, tạo vé lịch trình (TourScheduleTicket) với giá mặc định của TicketType
                     foreach (var ticketType in tour.Tickets)
                     {
-                        // Giả sử số lượng vé mặc định là 100
-                        var scheduleTicket = new TourScheduleTicket(ticketType.DefaultNetCost, 100, ticketType.Id, schedule.Id);
+                        var capacity = capacities.GetValueOrDefault(ticketType.Id, defaultCapacity);
+                        var scheduleTicket = new TourScheduleTicket(ticketType.DefaultNetCost, capacity, ticketType.Id, schedule.Id);
                         schedule.AddTicket(scheduleTicket);
                     }
 

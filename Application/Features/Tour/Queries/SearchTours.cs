@@ -205,7 +205,7 @@ public class SearchToursHandler(IDtpDbContext context, TimeProvider clock)
         var seven = TicketKind.PerGroupOfSeven.TicketsFor(people);
         var ten = TicketKind.PerGroupOfTen.TicketsFor(people);
 
-        // The same seats as TourScheduleRepository counts when an order is placed
+        var bookings = context.TourBookings.HoldingSeats();
         var bookable =
             from schedule in FindSchedules(request)
             join ticket in context.TourScheduleTicket.IsDeleted(false) on schedule.Id equals ticket.TourScheduleId
@@ -215,8 +215,8 @@ public class SearchToursHandler(IDtpDbContext context, TimeProvider clock)
                 : type.TicketKind == TicketKind.PerGroupOfSeven ? seven
                 : type.TicketKind == TicketKind.PerGroupOfTen ? ten
                 : single
-            where ticket.Capacity - context.TourBookings
-                      .Where(booking => booking.TourScheduleId == schedule.Id && booking.Status != BookingStatus.Cancelled)
+            where ticket.Capacity - bookings
+                      .Where(booking => booking.TourScheduleId == schedule.Id)
                       .SelectMany(booking => booking.Tickets)
                       .Where(x => x.TicketTypeId == type.Id)
                       .Sum(x => x.Quantity)
