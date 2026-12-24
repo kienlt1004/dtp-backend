@@ -20,6 +20,7 @@ using Infrastructure.Repositories.Persistence;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,11 +45,15 @@ public static class DependencyInjection
         
         services.Configure<JwtSettings>(jwtSettings);
         services.Configure<CloudinarySettings>(cloudinarySettings);
+        services.Configure<FirebaseSettings>(environmentSection.GetSection("Firebase"));
         services.Configure<OutboxSettings>(environmentSection.GetSection("Outbox"));
         
+        services.AddSingleton(TimeProvider.System);
         services.AddDbContext<DtpDbContext>((sp, options) =>
         {
             options.UseMySQL(connectionString)
+                // It repeats refused values, such as email addresses. Whoever handles the exception logs it
+                .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.SaveChangesFailed))
                 .AddInterceptors(sp.GetService<AuditableEntityInterceptor>());
         });
 

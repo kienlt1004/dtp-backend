@@ -31,8 +31,8 @@ public class RefundTests(ApiFixture fixture)
             "closetour" => admin.SendJsonAsync("PUT", $"/api/tour/closetour/{tour.TourId}", "remark"),
             "tourschedule" => admin.SendJsonAsync("DELETE", $"/api/tour/tourschedule/{tour.TourId}", new
             {
-                startDay = DateTime.Today.ToString("yyyy-MM-dd"),
-                endDay = DateTime.Today.AddDays(5).ToString("yyyy-MM-dd"),
+                startDay = fixture.Clock.VietnamToday.ToString("yyyy-MM-dd"),
+                endDay = fixture.Clock.VietnamToday.AddDays(5).ToString("yyyy-MM-dd"),
                 remark = "remark"
             }),
             _ => admin.DeleteAsync($"/api/company/{tour.CompanyId}")
@@ -65,7 +65,7 @@ public class RefundTests(ApiFixture fixture)
         var money = await MoneySnapshot.TakeAsync(fixture);
         var orderId = await fixture.CreatePaidOrderAsync(client, tour);
         await fixture.ExecuteDbAsync(db => db.TourBookings.Where(x => x.Id == orderId)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedAt, DateTime.Now.AddDays(-bookedDaysAgo))));
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedAt, DateTime.UtcNow.AddDays(-bookedDaysAgo))));
 
         Assert.Equal(HttpStatusCode.NoContent, await CancelAsync(client, orderId));
         Assert.Equal(HttpStatusCode.Conflict, await CancelAsync(client, orderId));
@@ -119,7 +119,7 @@ public class RefundTests(ApiFixture fixture)
         var tour = await fixture.CreateTourAsync(await fixture.CreateCompanyAsync());
         var paid = await fixture.CreatePaidOrderAsync(client, tour);
         var open = await client.PlaceOrderAsync(tour);
-        await fixture.MoveScheduleAsync(tour, DateTime.Today.AddDays(-1), DateTime.Today.AddDays(1));
+        await fixture.MoveScheduleAsync(tour, fixture.Clock.VietnamToday.AddDays(-1), fixture.Clock.VietnamToday.AddDays(1));
 
         using var response = await admin.SendJsonAsync("PUT", $"/api/tour/closetour/{tour.TourId}", "remark");
 

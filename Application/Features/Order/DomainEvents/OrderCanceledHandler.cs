@@ -34,6 +34,6 @@ public class OrderCanceledHandler(
         }, cancellationToken);
 
         unitOfWork.AfterCommit(() => fcmService.SendToUserAsync(notification.UserId, "Tour đã được hủy", $"Đơn hàng {notification.OrderCode} đã bị hủy."));
-        logger.LogInformation($"Queued Order Cancel {notification.OrderId}");
+        logger.LogInformation("Queued Order Cancel {OrderId}", notification.OrderId);
     }
 }

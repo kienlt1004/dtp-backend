@@ -1,6 +1,7 @@
 using Application.Contracts.EventBus;
 using Application.Contracts.Persistence;
 using Application.Messaging.Wallet;
+using Domain.Common;
 using Domain.Events;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,7 @@ namespace Application.Features.Wallet.DomainEvents;
 public class TransactionRecordedHandler(
     IEventBus eventBus,
     IDtpDbContext context,
+    TimeProvider clock,
     ILogger<TransactionRecordedHandler> logger)
     : INotificationHandler<TransactionRecorded>
 {
@@ -32,11 +34,11 @@ public class TransactionRecordedHandler(
                 wallet.UserName ?? string.Empty,
                 notification.Amount,
                 (int)notification.TransactionType,
-                notification.CreatedDate,
+                clock.GetUtcNow().ToVietnamTime(),
                 notification.TransactionCode,
                 notification.AvailableBalance,
                 notification.Description), cancellationToken);
-            logger.LogInformation($"Queued Transaction {notification.TransactionCode} recorded");
+            logger.LogInformation("Queued Transaction {TransactionCode} recorded", notification.TransactionCode);
         }
     }
 }

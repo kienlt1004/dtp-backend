@@ -1,0 +1,28 @@
+# Docker reads this file because the build context is the repository root:
+#   docker build -f Api/Dockerfile .
+
+# Secrets, which are supplied when the container starts
+**/.env
+**/.env.*
+**/firebase-adminsdk*.json
+**/secrets.json
+**/*.pem
+**/*.pfx
+**/*.key
+
+# Not needed for the build
+.git
+.github
+.claude
+plans
+tests
+**/bin
+**/obj
+**/.vs
+**/.vscode
+**/.idea
+**/*.user
+**/Dockerfile*
+**/.dockerignore
+compose.yaml
+README.md

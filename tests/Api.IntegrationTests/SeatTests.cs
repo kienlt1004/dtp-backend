@@ -121,7 +121,7 @@ public class SeatTests(ApiFixture fixture)
             db.TourDestinations.Add(new TourDestination(tour.TourId, destination.Id, TimeSpan.Zero, TimeSpan.Zero, 2, 2));
             await db.SaveChangesAsync();
         });
-        var day = DateTime.Today.AddDays(50);
+        var day = fixture.Clock.VietnamToday.AddDays(50);
 
         using var response = await admin.SendJsonAsync("POST", $"/api/tour/addschedule/{tour.TourId}",
             new { openDay = day, closeDay = day, scheduleFrequency = "daily" });

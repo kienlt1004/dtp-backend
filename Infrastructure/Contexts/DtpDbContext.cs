@@ -58,6 +58,8 @@ public class DtpDbContext(DbContextOptions<DtpDbContext> options, IMediator medi
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(DtpDbContext).Assembly);
+        modelBuilder.ReadTechnicalTimesAsUtc();
+        modelBuilder.TranslateVietnamTime();
     }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)

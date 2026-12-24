@@ -22,7 +22,7 @@ public class CatalogTests(ApiFixture fixture)
     {
         using var client = (await fixture.CreateLoggedInUserAsync(role)).Client;
         object body = resource == "voucher"
-            ? new { maxDiscountAmount = 1000, percent = 0.1, expiryDate = DateTime.Today.AddDays(10), quantity = 5, description = "x" }
+            ? new { maxDiscountAmount = 1000, percent = 0.1, expiryDate = fixture.Clock.VietnamToday.AddDays(10), quantity = 5, description = "x" }
             : new { name = $"name{Guid.NewGuid():N}", latitude = "1", longitude = "2" };
 
         using var created = await client.SendJsonAsync("POST", $"/api/{resource}", body);
@@ -62,7 +62,7 @@ public class CatalogTests(ApiFixture fixture)
             db.SystemSetting.AsNoTracking().SingleAsync(x => x.SettingKey == SettingKey.CancelFee));
         Assert.Equal(30, fee.SettingValue);
 
-        foreach (var (id, value) in new[] { (fee.Id, 101), (fee.Id, -1), (Guid.NewGuid(), 5) })
+        foreach (var (id, value) in new[] { (fee.Id, 101), (fee.Id, -1) })
         {
             using var response = await client.SendJsonAsync("PUT", "/api/system", new { id, settingValue = value });
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

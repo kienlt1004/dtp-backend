@@ -196,7 +196,7 @@ public class PaymentTests(ApiFixture fixture)
         var (user, client) = await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST);
         using var _ = client;
         var tour = await fixture.CreateTourAsync(await fixture.CreateCompanyAsync());
-        var voucher = new Voucher(1_000_000, 0, DateTime.Now.AddDays(10), 1, "Test");
+        var voucher = new Voucher(1_000_000, 0, fixture.Clock.VietnamNow.AddDays(10), 1, "Test", fixture.Clock.GetUtcNow());
         await fixture.ExecuteDbAsync(async db =>
         {
             db.Voucher.Add(voucher);

@@ -29,7 +29,7 @@ public class Settlement
     {
     }
 
-    public Settlement(Guid bookingId, decimal paidAmount, double commissionRate)
+    public Settlement(Guid bookingId, decimal paidAmount, double commissionRate, DateTimeOffset now)
     {
         if (commissionRate is not (>= 0 and <= 100))
         {
@@ -40,7 +40,7 @@ public class Settlement
         CommissionRate = commissionRate;
         CommissionAmount = Money.RoundToDong(paidAmount * (decimal)commissionRate / 100m);
         Amount = paidAmount - CommissionAmount;
-        CreatedAt = DateTime.Now;
+        CreatedAt = now.UtcDateTime;
     }
 
     public void PaidWith(string transactionCode) => TransactionCode = transactionCode;

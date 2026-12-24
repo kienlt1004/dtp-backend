@@ -41,15 +41,15 @@ public class ConfirmEmailHandler(
         
         if (!result.Succeeded)
         {
-            logger.LogError("Email confirmation failed, because {Error}", 
-                result.Errors.Select(e => e.Description).ToList());
+            logger.LogError("Email confirmation of user {UserId} failed, because {Errors}", user.Id,
+                result.Errors.Select(e => e.Code).ToList());
             return ApiResponse<bool>.Failure("Email confirmation failed");
         }
 
         await eventBus.PublishAsync(new UserAuthenticated(user.Name, user.UserName ?? "N/A", user.Email ?? "N/A"),
             cancellationToken);
         
-        logger.LogInformation("User {Email} email confirmation result: {Result}", user.Email, result.Succeeded);
+        logger.LogInformation("User {UserId} confirmed the email address", user.Id);
         return ApiResponse<bool>.SuccessResult(true);
     }
 

@@ -17,6 +17,8 @@ public class Basket
         }
         else
         {
+            if (units <= 0) throw new BadRequestException("Invalid units");
+
             items.Add(new TourBasketItem(tourScheduleId, ticketTypeId, units));
         }
     }

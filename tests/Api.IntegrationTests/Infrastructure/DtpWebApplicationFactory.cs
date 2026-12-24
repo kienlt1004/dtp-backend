@@ -24,6 +24,7 @@ public class DtpWebApplicationFactory(
     public RecordingCloudinaryService Cloudinary { get; } = new();
     public RecordingPaymentGateway Payments { get; } = new();
     public RecordingMessagePublisher Broker { get; } = new();
+    public TestClock Clock { get; } = new();
 
     /// <summary>Everything that was handed to the outbox. What really was sent is in <see cref="Broker"/>.</summary>
     public ConcurrentQueue<object> PublishedMessages { get; } = new();
@@ -48,6 +49,7 @@ public class DtpWebApplicationFactory(
 
         builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton<TimeProvider>(Clock);
             services.RemoveAll<IFcmService>();
             services.AddSingleton<IFcmService>(Fcm);
             services.RemoveAll<ICloudinaryService>();

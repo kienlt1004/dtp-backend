@@ -25,7 +25,7 @@ public static class TestData
     {
         var tour = new Tour($"Tour {Guid.NewGuid():N}", companyId, null, "Description", "CODE", "About", null, null);
         var ticketType = new TicketType(price, minimumQuantity, TicketKind.Adult, tour.Id);
-        var day = DateTime.Today.AddDays(startsInDays);
+        var day = fixture.Clock.VietnamToday.AddDays(startsInDays);
         var schedule = new TourSchedule(tour.Id, day, day);
         schedule.AddTicket(new TourScheduleTicket(price, capacity, ticketType.Id, schedule.Id));
         tour.Tickets.Add(ticketType);

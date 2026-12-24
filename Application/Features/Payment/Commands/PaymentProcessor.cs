@@ -33,6 +33,7 @@ public class PaymentProcessorHandler(
     IUnitOfWork unitOfWork,
     IUserContextService service,
     IPaymentGateway gateway,
+    TimeProvider clock,
     ILogger<PaymentProcessorHandler> logger)
     : IRequestHandler<PaymentProcessor, Option<string>>
 {
@@ -75,9 +76,10 @@ public class PaymentProcessorHandler(
             .IncludeOrderDetails()
             .SingleAsync(x => x.Id == bookingId, cancellationToken);
 
+        var now = clock.GetUtcNow();
         order.WaitingForPayment();
-        if (order.IsOverdue()) throw new BadRequestException("The time to pay this order is over");
-        if (order.TourSchedule.IsStarted()) throw new ConflictException("Tour schedule is already started");
+        if (order.IsOverdue(now)) throw new BadRequestException("The time to pay this order is over");
+        if (order.TourSchedule.IsStarted(now)) throw new ConflictException("Tour schedule is already started");
 
         var amount = Money.RoundToDong(order.NetCost());
         if (amount > int.MaxValue) throw new BadRequestException("The order is too expensive for an online payment");

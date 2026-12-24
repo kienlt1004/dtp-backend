@@ -23,7 +23,7 @@ public class PayOsGateway(PayOS payOs, ILogger<PayOsGateway> logger) : IPaymentG
             request.BuyerEmail,
             request.BuyerPhone,
             null,
-            ((DateTimeOffset)request.ExpiresAt).ToUnixTimeSeconds()
+            request.ExpiresAt.ToUnixTimeSeconds()
         );
 
         var link = await payOs.createPaymentLink(paymentData).WaitAsync(Timeout);

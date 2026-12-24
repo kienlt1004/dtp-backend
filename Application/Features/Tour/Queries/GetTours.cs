@@ -70,7 +70,7 @@ public class GetToursHandler(IDtpDbContext context) : IRequestHandler<GetTours, 
                 TotalRating = tour.Ratings.Count(),
                 OnlyFromCost = tour.Tickets.Min(x => x.DefaultNetCost),
                 IsDeleted = tour.IsDeleted,
-                CreatedAt = tour.CreatedAt,
+                CreatedAt = VietnamTime.FromUtc(tour.CreatedAt),
                 CommissionRate = tour.Company.CommissionRate,
                 TourScheduleResponses =
                     tour.TourSchedules.Select(schedule => new TourScheduleResponse

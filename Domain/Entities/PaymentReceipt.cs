@@ -30,7 +30,7 @@ public class PaymentReceipt
     }
 
     public PaymentReceipt(long orderCode, string reference, decimal amount, Guid bookingId, string transactionCode,
-        bool creditedToWallet)
+        bool creditedToWallet, DateTimeOffset now)
     {
         OrderCode = orderCode;
         Reference = reference;
@@ -38,6 +38,6 @@ public class PaymentReceipt
         BookingId = bookingId;
         TransactionCode = transactionCode;
         CreditedToWallet = creditedToWallet;
-        CreatedAt = DateTime.Now;
+        CreatedAt = now.UtcDateTime;
     }
 }

@@ -11,12 +11,12 @@ namespace Infrastructure.Services;
 /// selects old records that are <b>not</b> deleted. That has done no harm only because the change tracker is cleared
 /// before saving, so nothing is ever removed. Fixing one of the two alone deletes live data.
 /// </summary>
-public class HangfireJobService(DtpDbContext dtpDbContext, ILogger<HangfireJobService> logger)
+public class HangfireJobService(DtpDbContext dtpDbContext, ILogger<HangfireJobService> logger, TimeProvider clock)
     : IHangfireJobService
 {
     public async Task HardDeleteExpiredEntities()
     {
-        var oneMonthAgo = DateTime.Now.AddMonths(-1);
+        var oneMonthAgo = clock.GetUtcNow().UtcDateTime.AddMonths(-1);
         var entityTypes = GetAuditEntityTypes();
 
         foreach (var entityType in entityTypes)

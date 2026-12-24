@@ -7,6 +7,7 @@ public class Voucher : AuditEntity
     public string Code { get; set; }
     public decimal MaxDiscountAmount { get; set; }
     public double Percent { get; set; }
+    /// <summary>In the time of Vietnam.</summary>
     public DateTime ExpiryDate { get; set; }
 
     public int Quantity { get; set; }
@@ -21,21 +22,21 @@ public class Voucher : AuditEntity
 
     public Voucher(decimal maxDiscountAmount,
         double percent, DateTime expiryDate,
-        int quantity, string description)
+        int quantity, string description, DateTimeOffset now)
     {
         Code = StringExtensions.GenerateCode();
         MaxDiscountAmount = maxDiscountAmount;
         Percent = percent;
-        ExpiryDate = expiryDate > DateTime.UtcNow ? expiryDate : throw new BadRequestException("Expiry date must be in the future.");
+        ExpiryDate = expiryDate > now.ToVietnamTime() ? expiryDate : throw new BadRequestException("Expiry date must be in the future.");
         Quantity = quantity;
         Description = description;
         AvailableVoucher = Quantity;
     }
 
-    public bool IsValid()
+    public bool IsValid(DateTimeOffset now)
     {
         // Check if the voucher is expired
-        return !IsDeleted && DateTime.Now <= ExpiryDate && AvailableVoucher > 0;
+        return !IsDeleted && now.ToVietnamTime() <= ExpiryDate && AvailableVoucher > 0;
     }
 
     /// <summary>In whole dong, and never more than the order costs.</summary>

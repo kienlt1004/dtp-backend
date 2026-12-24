@@ -39,16 +39,15 @@ This project is a RESTful API built with ASP.NET Core, following Clean Architect
    git clone https://github.com/william-le1004/dtp-backend.git
    cd dtp-backend
    ```
-2. **Set up environment variables for local development:**
-   - In the `API` project, right-click.
-   - Choose **Tools**.
-   - Select **.NET User Secrets**.
-3. **Create a `.env` file** in the same folder as `dtp-backend.sln`.
-4. **Start the API:**
+2. **Configure it:** copy `.env.example` to `.env` in the same folder and fill in the values, see
+   [Configuration](#configuration). .NET user secrets of the `Api` project work as well.
+3. **Start MySQL, Redis and RabbitMQ:** `docker compose up -d`
+4. **Create the tables**, with the connection string in the environment as described under **Migrations** below:
    ```sh
-   dotnet run --project API
+   dotnet ef database update --project Infrastructure --startup-project Infrastructure
    ```
-5. **Open Swagger** at `http://localhost:5000/swagger`.
+5. **Start the API:** `dotnet run --project Api`. It needs MySQL and Redis to start. The console shows its address, and
+   Swagger is at `/swagger`.
 
 ### Configuration
 `Api/appsettings.json` lists every setting but holds no real values. Supply them with, from lowest to highest priority:
@@ -59,6 +58,32 @@ This project is a RESTful API built with ASP.NET Core, following Clean Architect
 4. Command line arguments
 
 If a required setting is missing, the API stops at startup and names the missing keys.
+
+All names below start with `Environment__`.
+
+| Key | Meaning | Default |
+|-----|---------|---------|
+| `ConnectionStrings__DefaultConnection` | MySQL | **required** |
+| `Redis__Endpoint` | Host and port | **required** |
+| `Redis__User`, `Redis__Password` | | empty |
+| `JwtSettings__Key` | Signs access tokens, at least 32 bytes | **required** |
+| `JwtSettings__Issuer`, `JwtSettings__Audience` | | **required** |
+| `JwtSettings__AccessTokenExpirationMinutes`, `JwtSettings__RefreshTokenExpirationDays` | | 120, 7 |
+| `RabbitMQ__Host` | | **required** |
+| `RabbitMQ__Port`, `RabbitMQ__VirtualHost` | | 5672 (5671 with SSL), `/` |
+| `RabbitMQ__Username`, `RabbitMQ__Password`, `RabbitMQ__UseSsl` | | `guest`, `guest`, `false` |
+| `Outbox__EncryptionKey` | See **Messages** below | **required** |
+| `Outbox__RetrySeconds`, `Outbox__RetentionDays` | | 5, 7 |
+| `PayOS__ClientId`, `PayOS__ApiKey`, `PayOS__ChecksumKey` | | **required** |
+| `CloudinarySettings__CloudName`, `CloudinarySettings__ApiKey`, `CloudinarySettings__ApiSecret` | | **required** |
+| `Firebase__CredentialFile` | See **Notifications** below | `firebase-adminsdk.json` |
+| `SeedAdmin__Password`, `SeedOperator__Password` | See **Seeded accounts** below | empty: locked |
+| `Cors__AllowedOrigins`, `ConfirmUrl__AllowedOrigins` | See **CORS** and **Links in emails** below | empty |
+| `TrustedProxies` | See **Reverse proxy** below | empty |
+| `RateLimiting__<Name>__PermitLimit`, `RateLimiting__<Name>__WindowSeconds` | See **Rate limits** below | see there |
+| `Media__MaxFiles`, `Media__MaxImageBytes`, `Media__MaxVideoBytes` | See **Uploads** below | see there |
+
+Settings of .NET, such as `Logging__LogLevel__Default` and `ASPNETCORE_HTTP_PORTS`, do not have that prefix.
 
 **Seeded accounts.** The first migration creates the accounts `dtpAdmin` and `operator` with a password that is public.
 When the API starts and one of them still has that password:
@@ -100,8 +125,9 @@ locked for 5 minutes after 5 wrong passwords.
 **Uploads.** `Environment__Media__MaxFiles` (10), `Environment__Media__MaxImageBytes` (10 MB) and
 `Environment__Media__MaxVideoBytes` (25 MB). The web server also limits a whole request to about 28 MB.
 
-**Notifications.** The API sends push notifications when `firebase-adminsdk.json` is next to the application. Without the
-file it works normally and logs a warning for each skipped notification.
+**Notifications.** The API sends push notifications when it finds the key file of a Firebase service account.
+`Environment__Firebase__CredentialFile` is its path, by default `firebase-adminsdk.json` next to the application. Without
+the file the API works normally and logs a warning for each skipped notification.
 
 **Messages.** `Environment__Outbox__EncryptionKey` is required: 32 bytes in Base64, for example from
 `openssl rand -base64 32`. All API instances need the same key. **Messages that wait to be sent cannot be read with another
@@ -131,11 +157,63 @@ Docker must be running. The tests start their own MySQL, Redis and RabbitMQ cont
 dotnet test dtp-backend.sln
 ```
 
-### Docker Setup
-To run the API with Redis and MySQL:
+### Docker
+`compose.yaml` starts MySQL, Redis and RabbitMQ, not the API. Build the image from the repository root:
 ```sh
-docker-compose up -d
+docker build -f Api/Dockerfile -t dtp-api .
+docker run -p 8080:8080 --env-file .env \
+  -v /path/to/firebase-adminsdk.json:/run/secrets/firebase.json:ro \
+  -e Environment__Firebase__CredentialFile=/run/secrets/firebase.json dtp-api
 ```
+- The image holds no secrets. The Firebase file is optional, and the user in the container (id 1654) must be able to read it.
+- The API does not run as root and listens on port 8080 over HTTP. The health check of the image uses that port, so change
+  both together.
+- The workflow for `dev` no longer puts the Firebase key into the image. Every deployment has to supply it as above. Images
+  that were built before contain the key.
+
+### Deployment checklist
+1. Set every required key, and `Environment__SeedAdmin__Password` before the first start.
+2. Set `Environment__Cors__AllowedOrigins` or `Environment__ConfirmUrl__AllowedOrigins`, and behind a proxy
+   `Environment__TrustedProxies`.
+3. Supply the Firebase file, if notifications are wanted.
+4. Apply the migrations. The API does not do that itself.
+5. Point the liveness probe at `/health/live` and the readiness probe at `/health/ready`.
+6. Do not set `ASPNETCORE_ENVIRONMENT` to `Development`: it opens Swagger and shows internal errors.
+7. Tell the client teams about [API changes for clients](#api-changes-for-clients).
+
+## Operation
+
+### Health
+Both endpoints work without a login and answer with states only, for example
+`{"status":"Degraded","checks":{"mysql":"Healthy","redis":"Healthy","rabbitmq":"Degraded"}}`. The reason is in the log.
+
+| Endpoint | Checks | Status |
+|----------|--------|--------|
+| `/health/live` | Only that the process answers | `200` |
+| `/health/ready` | MySQL, Redis and RabbitMQ, at most 3 seconds each | `503` without MySQL or Redis, otherwise `200` |
+
+Without RabbitMQ the state is `Degraded` with `200`, because the messages wait in the outbox. Watch the state as well.
+
+### Logs
+- The console gets one JSON object per line, in the Development environment plain text. Change it with
+  `Logging__Console__FormatterName` (`json`, `simple` or `systemd`).
+- Each request has one line with method, route template, status and duration. Query strings are never logged. Requests to
+  `/health` are only logged at the level `Debug`.
+- Everything that is logged during a request has its `TraceId` in `Scopes`. It is the `traceId` of error answers.
+- **Never log names, user names, emails, phone numbers or tokens.** Log the id of the user, and use placeholders instead of
+  `$"..."`. Messages of MySQL can repeat values, so for a refused change only the error number is logged.
+
+### Times
+- **Technical times**, such as `CreatedAt`, are stored in UTC. **Tour dates and the expiry of vouchers** are stored as a clock
+  in Vietnam shows them.
+- Rules about days, months and deadlines use the time of Vietnam. The time zone of the server does not matter.
+- The API sends every time as Vietnamese time without an offset, for example `2026-12-24T09:30:00`. That is the format
+  clients always got. A time in a request means Vietnamese time too, unless it has an offset or `Z`: then it is converted.
+  Messages in RabbitMQ also have Vietnamese times without an offset.
+- In code: get the time from `TimeProvider`, never from `DateTime.Now`, and pass it to the entities. `VietnamTime` converts.
+  Queries that clients can filter need `VietnamTime.FromUtc`. Sessions and the outbox use the clock of the system.
+- The code expects no times from before this change. They were in the local time of the server and would have to be
+  converted once.
 
 ## Bookings and money
 - **The platform wallet** is the wallet of the seeded account `dtpAdmin`. Payments go into it, refunds and payouts come out
@@ -145,7 +223,7 @@ docker-compose up -d
 - **Unpaid orders** are cancelled after one hour and free their seats and voucher.
 - **Refunds.** A customer gets what the refund settings say. When the company or an admin closes a tour, deletes a schedule
   or deletes a company, customers get everything back. Paid bookings of a tour that already started are not cancelled then.
-- **Settlement.** Every night at 2:00, each paid booking whose tour ended at least 4 days ago is settled: the oldest active
+- **Settlement.** Every night at 2:00 in Vietnam, each paid booking whose tour ended at least 4 days ago is settled: the oldest active
   operator of the company gets what the customer paid minus the commission, and the booking becomes `Completed`. A booking
   that cannot be settled, for example because the company has no operator, is logged and tried again the next night.
 - **Commission** is a percentage: `10` means 10%.
@@ -201,10 +279,20 @@ These answers changed:
 | `DELETE /api/user/{id}` and password change: unknown user | `400` | `404` |
 | Basket: invalid number of tickets | `403` | `400` |
 | `POST /api/voucher`: expiry date in the past | `404` | `400` |
+| `PUT /api/system`: unknown id | `400` | `404` |
+| `PUT /api/payment/{id}`, `PUT /api/voucher/{id}`: unknown id | `204` | `404` |
+| `POST /api/wallet/external-transaction/{id}/accept` and `/reject`: unknown id | `204` | `404` |
+| `POST /api/basket`: a new item with a quantity below 1 | `204` | `400` |
 | An id in the request that only the database finds to be wrong | `404` or `400` | `400` |
 | A duplicate that only the database notices, for example from two requests at once | `404` or `400` | `409` |
 
 A wrong password and an invalid refresh token still give `400`.
+
+### Times
+- Times have the same format as before and are always Vietnamese time, see [Times](#times).
+- Times with `Z` or another offset in a request are converted to Vietnamese time. Before, the date was taken as it was sent,
+  so midnight in Vietnam sent as `...T17:00:00Z` meant the day before.
+- The income reports now include the last day of the month.
 
 ### Companies
 - **`PUT /api/company`** accepts the unchanged name and email of the company, and now saves `address`.
@@ -223,7 +311,8 @@ A wrong password and an invalid refresh token still give `400`.
 - **`PUT /api/order/{id}`** gives `409`, and cancels nothing, when the refund cannot be paid at the moment.
 - **`POST /api/wallet/withdraw`** needs a whole amount in dong.
 - **`POST /api/wallet/external-transaction/{id}/accept`** and **`/reject`** give `409` when the withdrawal was already decided.
-- **`PUT /api/system`** gives `400` for a negative value, a fee above 100 or an unknown id.
+- **`PUT /api/system`** gives `400` for a negative value or a fee above 100. In `GET /api/system`, the label of the
+  cancellation fee now says that it is a fee.
 - **`PUT /api/tour/scheduleticket/{id}`** gives `400` for negative values and for fewer tickets than are already sold.
 - **Ratings** no longer change a booking to `Completed`; the settlement does.
 

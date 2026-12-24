@@ -27,6 +27,12 @@ public static class ExceptionExtensions
     };
 
     /// <summary>
+    /// For the log, instead of the exception: the message of MySQL repeats the refused value, for example an email address.
+    /// </summary>
+    public static int? GetDatabaseErrorNumber(this Exception exception) =>
+        (exception.InnerException as MySqlException)?.Number;
+
+    /// <summary>
     /// The only place that decides which status an exception gets. There is none for 401: clients may log out on it, so
     /// only the authentication itself answers with it.
     /// </summary>

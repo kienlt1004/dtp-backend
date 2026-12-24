@@ -20,10 +20,12 @@ public record UpdateProfileCommand(
     string Address,
     string? RoleName,
     string? ConfirmUrl = null
-) : IConfirmUrlRequest
+) : IConfirmUrlRequest, IRestrictedRequest
 {
     // Only needed when the email changes, so clients may leave it empty
     string? IConfirmUrlRequest.ConfirmUrl => string.IsNullOrWhiteSpace(ConfirmUrl) ? null : ConfirmUrl;
+
+    public bool IsAllowedFor(IUserContextService user) => user.IsAdminRole() || user.GetCurrentUserId() == Id;
 }
 
 public class UpdateProfileValidator : AbstractValidator<UpdateProfileCommand>
@@ -63,21 +65,6 @@ public class UpdateProfileCommandHandler(
 {
     public async Task<ApiResponse<bool>> Handle(UpdateProfileCommand request, CancellationToken cancellationToken)
     {
-        var isAdmin = userContextService.IsAdminRole();
-        if (!isAdmin && userContextService.GetCurrentUserId() != request.Id)
-        {
-            return ApiResponse<bool>.Failure(CompanyAccess.ForbiddenMessage, 403);
-        }
-
-        var validator = new UpdateProfileValidator();
-        var validationResult = await validator.ValidateAsync(request, cancellationToken);
-
-        if (!validationResult.IsValid)
-        {
-            var errors = validationResult.Errors.Select(e => e.ErrorMessage).ToList();
-            return ApiResponse<bool>.Failure("Validation failed", 400, errors);
-        }
-
         try
         {
             var user = await userRepository.GetUserDetailAsync(request.Id, false);
@@ -88,7 +75,7 @@ public class UpdateProfileCommandHandler(
 
             if (newRole is not null)
             {
-                if (!isAdmin) return ApiResponse<bool>.Failure("Only an admin can change roles", 403);
+                if (!userContextService.IsAdminRole()) return ApiResponse<bool>.Failure("Only an admin can change roles", 403);
 
                 if (!ApplicationRole.All.Contains(newRole)) return ApiResponse<bool>.Failure("Role is not valid");
 

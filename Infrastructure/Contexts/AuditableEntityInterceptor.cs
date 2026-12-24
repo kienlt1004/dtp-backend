@@ -10,10 +10,12 @@ namespace Infrastructure.Contexts;
 public class AuditableEntityInterceptor : SaveChangesInterceptor
 {
     private readonly IUserContextService _contextService;
+    private readonly TimeProvider _clock;
 
-    public AuditableEntityInterceptor(IUserContextService contextService)
+    public AuditableEntityInterceptor(IUserContextService contextService, TimeProvider clock)
     {
         _contextService = contextService;
+        _clock = clock;
     }
 
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
@@ -29,20 +31,22 @@ public class AuditableEntityInterceptor : SaveChangesInterceptor
         var currentUserId = _contextService.GetCurrentUserId();
         if (context == null) return;
 
+        var now = _clock.GetUtcNow().UtcDateTime;
+
         foreach (var entry in context.ChangeTracker.Entries<AuditEntity>())
         {
             if (entry.State == EntityState.Added)
             {
                 entry.Entity.CreatedBy = currentUserId;
-                entry.Entity.CreatedAt = DateTime.Now;
-                entry.Entity.LastModified = DateTime.Now;
+                entry.Entity.CreatedAt = now;
+                entry.Entity.LastModified = now;
             }
 
             if (entry.State == EntityState.Added || entry.State == EntityState.Modified ||
                 entry.HasChangedOwnedEntities())
             {
                 entry.Entity.LastModifiedBy = currentUserId;
-                entry.Entity.LastModified = DateTime.Now;
+                entry.Entity.LastModified = now;
             }
         }
 
@@ -51,14 +55,15 @@ public class AuditableEntityInterceptor : SaveChangesInterceptor
             if (entry.State == EntityState.Added)
             {
                 entry.Entity.CreatedBy = currentUserId;
-                entry.Entity.LastModified = DateTime.Now;
+                entry.Property(x => x.CreatedAt).CurrentValue = now;
+                entry.Entity.LastModified = now;
             }
 
             if (entry.State == EntityState.Added || entry.State == EntityState.Modified ||
                 entry.HasChangedOwnedEntities())
             {
                 entry.Entity.LastModifiedBy = currentUserId;
-                entry.Entity.LastModified = DateTime.Now;
+                entry.Entity.LastModified = now;
             }
         }
     }

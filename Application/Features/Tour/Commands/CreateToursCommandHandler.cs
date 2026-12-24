@@ -2,6 +2,7 @@
 using Application.Contracts;
 using Application.Contracts.Persistence;
 using Application.Dtos;
+using Domain.Common;
 using Domain.DataModel;
 using Domain.Entities;
 using Domain.Enum;
@@ -57,9 +58,11 @@ namespace Application.Features.Tour.Commands
     {
         private readonly IDtpDbContext _context;
         private readonly IUserContextService _userContextService;
+        private readonly TimeProvider _clock;
 
-        public CreateTourHandler(IDtpDbContext context, IUserContextService userContextService)
+        public CreateTourHandler(IDtpDbContext context, IUserContextService userContextService, TimeProvider clock)
         {
+            _clock = clock;
             _context = context;
             _userContextService = userContextService;
         }
@@ -69,7 +72,7 @@ namespace Application.Features.Tour.Commands
             string abbreviation = company.Name.Length >= 2
                 ? company.Name.Substring(company.Name.Length - 2).ToUpper()
                 : company.Name.ToUpper();
-            string year = DateTime.Now.Year.ToString();
+            string year = _clock.GetUtcNow().ToVietnamTime().Year.ToString();
 
             var count = await _context.Tours.CountAsync(t => t.CompanyId == company.Id, cancellationToken);
             int sequenceNumber = count + 1;

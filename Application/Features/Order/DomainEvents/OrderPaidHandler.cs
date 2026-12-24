@@ -34,6 +34,6 @@ public class OrderPaidHandler(
         }, cancellationToken);
 
         unitOfWork.AfterCommit(() => fcmService.SendToUserAsync(notification.UserId, "Tour đã được đặt thành công", $"Đơn {notification.OrderCode} đã thanh toán thành công."));
-        logger.LogInformation($"Queued Order paid {notification.OrderId}");
+        logger.LogInformation("Queued Order paid {OrderId}", notification.OrderId);
     }
 }

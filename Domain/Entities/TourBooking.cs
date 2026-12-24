@@ -66,9 +66,9 @@ public partial class TourBooking : Entity
         RefCode = Code.ToLong();
     }
 
-    public void ApplyVoucher(Voucher voucher)
+    public void ApplyVoucher(Voucher voucher, DateTimeOffset now)
     {
-        if (!voucher.IsValid())
+        if (!voucher.IsValid(now))
         {
             throw new BadRequestException("The voucher has expired or has no uses left");
         }
@@ -77,9 +77,9 @@ public partial class TourBooking : Entity
         DiscountAmount = voucher.ApplyVoucherDiscount(GrossCost);
     }
 
-    public void AddTicket(int quantity, Guid ticketTypeId)
+    public void AddTicket(int quantity, Guid ticketTypeId, DateTimeOffset now)
     {
-        if (TourSchedule.IsStarted())
+        if (TourSchedule.IsStarted(now))
         {
             throw new ConflictException("Tour schedule is already started");
         }
@@ -104,9 +104,9 @@ public partial class TourBooking : Entity
     }
 
     /// <summary>A booking that was not paid can still be cancelled after the tour started, or it would stay open forever.</summary>
-    public void Cancel(string? remark = null)
+    public void Cancel(DateTimeOffset now, string? remark = null)
     {
-        if (TourSchedule.IsStarted() && Status is BookingStatus.Paid or BookingStatus.Completed)
+        if (TourSchedule.IsStarted(now) && Status is BookingStatus.Paid or BookingStatus.Completed)
         {
             throw new ConflictException("Tour schedule is already started");
         }
@@ -169,15 +169,15 @@ public partial class TourBooking : Entity
         AddOrderPaidDomainEvent();
     }
 
-    public bool IsFreeCancellationPeriod(int day)
+    public bool IsFreeCancellationPeriod(int day, DateTimeOffset now)
     {
         var freeCancellationPeriod = CreatedAt.AddDays(day);
-        return DateTime.Now < freeCancellationPeriod;
+        return now.UtcDateTime < freeCancellationPeriod;
     }
 
-    public bool IsOverdue()
+    public bool IsOverdue(DateTimeOffset now)
     {
-        return OverBookingTime() <= DateTime.Now;
+        return OverBookingTime() <= now;
     }
     
     private void AddOrderPaidDomainEvent()
@@ -225,12 +225,12 @@ public partial class TourBooking : Entity
         
         AddDomainEvent(orderPaid);
     }
-    public bool CanRatting()
+    public bool CanRatting(DateTimeOffset now)
     {
-        return (IsPaid() && TourSchedule.IsAfterEndDate(1)) || IsCompleted();
+        return (IsPaid() && TourSchedule.IsAfterEndDate(1, now)) || IsCompleted();
     }
 
-    public DateTime OverBookingTime() => CreatedAt.AddHours(1);
+    public DateTimeOffset OverBookingTime() => new DateTimeOffset(CreatedAt, TimeSpan.Zero).AddHours(1);
     
     public bool IsCancelled() => Status == BookingStatus.Cancelled;
     public bool IsCompleted() => Status == BookingStatus.Completed;

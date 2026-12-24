@@ -21,7 +21,10 @@ RUN dotnet publish "Api.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAp
 
 FROM base AS final
 WORKDIR /app
-COPY Api/firebase-adminsdk.json ./firebase-adminsdk.json
-
 COPY --from=publish /app/publish .
+# Created by the base image, it is not root
+USER $APP_UID
+# Only the process itself: a restart does not help when MySQL or Redis is down
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD wget -q -O /dev/null http://127.0.0.1:8080/health/live || exit 1
 ENTRYPOINT ["dotnet", "Api.dll"]

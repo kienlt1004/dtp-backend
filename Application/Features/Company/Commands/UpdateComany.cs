@@ -8,11 +8,15 @@ using Microsoft.Extensions.Logging;
 namespace Application.Features.Company.Commands;
 
 public record UpdateCompanyCommand(Guid Id, string Name, string Email, string Phone, string Address, string TaxCode, double? CommissionRate)
-    : IRequest<ApiResponse<bool>>;
+    : IRequest<ApiResponse<bool>>, IRestrictedRequest
+{
+    public bool IsAllowedFor(IUserContextService user) =>
+        user.IsAdminRole() || (user.IsOperatorRole() && user.CanAccessCompany(Id));
+}
 
 public class UpdateCompanyValidator : AbstractValidator<UpdateCompanyCommand>
 {
-    public UpdateCompanyValidator(ICompanyRepository companyRepository, bool isAdmin)
+    public UpdateCompanyValidator(ICompanyRepository companyRepository, IUserContextService userContext)
     {
         var repository = companyRepository;
         
@@ -25,7 +29,7 @@ public class UpdateCompanyValidator : AbstractValidator<UpdateCompanyCommand>
         RuleFor(x => x.CommissionRate)
             .NotNull().WithMessage("Commission Rate is required.")
             .InclusiveBetween(0, 100).WithMessage("Commission Rate must be between 0 and 100.")
-            .When(_ => isAdmin);
+            .When(_ => userContext.IsAdminRole());
         
         RuleFor(x => x.Address)
             .NotEmpty().WithMessage("Address is required.")
@@ -53,21 +57,6 @@ public class UpdateCompanyCommandHandler(ICompanyRepository companyRepository, I
 {
     public async Task<ApiResponse<bool>> Handle(UpdateCompanyCommand request, CancellationToken cancellationToken)
     {
-        var isAdmin = userContext.IsAdminRole();
-        if (!isAdmin && !(userContext.IsOperatorRole() && userContext.CanAccessCompany(request.Id)))
-        {
-            return ApiResponse<bool>.Failure(CompanyAccess.ForbiddenMessage, 403);
-        }
-
-        var validator = new UpdateCompanyValidator(companyRepository, isAdmin);
-        var validationResult = await validator.ValidateAsync(request, cancellationToken);
-
-        if (!validationResult.IsValid)
-        {
-            var errors = validationResult.Errors.Select(e => e.ErrorMessage).ToList();
-            return ApiResponse<bool>.Failure("Validation failed", 400, errors);
-        }
-
         var company = await companyRepository.GetCompanyAsync(request.Id);
 
         if (company == null)
@@ -78,7 +67,7 @@ public class UpdateCompanyCommandHandler(ICompanyRepository companyRepository, I
         try
         {
             company.UpdateDetails(request.Name, request.Email, request.Phone, request.Address, request.TaxCode,
-                isAdmin ? request.CommissionRate!.Value : company.CommissionRate);
+                userContext.IsAdminRole() ? request.CommissionRate!.Value : company.CommissionRate);
             await companyRepository.UpsertCompanyAsync(company);
             return ApiResponse<bool>.SuccessResult(true, "Company updated successfully");
         }

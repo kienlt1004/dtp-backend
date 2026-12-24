@@ -20,6 +20,7 @@ public class BookingCancellation(
     WalletLedger ledger,
     ISystemSettingService settings,
     IPaymentGateway gateway,
+    TimeProvider clock,
     ILogger<BookingCancellation> logger)
 {
     /// <summary>For the customer. The refund depends on <see cref="RefundPolicy"/>.</summary>
@@ -28,7 +29,9 @@ public class BookingCancellation(
         {
             var policy = await RefundPolicy.LoadAsync(settings);
             var bookings = await LockAsync([bookingId], cancellationToken);
-            await CancelAsync(bookings, remark, policy.GetRefund, cancellationToken);
+            var now = clock.GetUtcNow();
+            await CancelAsync(bookings, remark, now, (booking, paidAmount) => policy.GetRefund(booking, paidAmount, now),
+                cancellationToken);
         }, cancellationToken);
 
     /// <summary>
@@ -47,10 +50,12 @@ public class BookingCancellation(
                 .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
 
-            var bookings = (await LockAsync(bookingIds, cancellationToken))
-                .Where(x => IsUnpaid(x) || (x.IsPaid() && !x.TourSchedule.IsStarted()))
+            var loaded = await LockAsync(bookingIds, cancellationToken);
+            var now = clock.GetUtcNow();
+            var bookings = loaded
+                .Where(x => IsUnpaid(x) || (x.IsPaid() && !x.TourSchedule.IsStarted(now)))
                 .ToList();
-            await CancelAsync(bookings, remark, (_, paidAmount) => paidAmount, cancellationToken);
+            await CancelAsync(bookings, remark, now, (_, paidAmount) => paidAmount, cancellationToken);
         }, cancellationToken);
 
     /// <summary>For bookings that were not paid in time. Does nothing when the booking was paid or cancelled meanwhile.</summary>
@@ -60,8 +65,8 @@ public class BookingCancellation(
             var bookings = (await LockAsync([bookingId], cancellationToken)).Where(IsUnpaid).ToList();
             if (bookings.Count == 0) return;
 
-            await CancelAsync(bookings, null, (_, _) => 0, cancellationToken);
-            logger.LogInformation("Cancelling order by system {bookingId}", bookingId);
+            await CancelAsync(bookings, null, clock.GetUtcNow(), (_, _) => 0, cancellationToken);
+            logger.LogInformation("Cancelling order by system {BookingId}", bookingId);
         }, cancellationToken);
 
     private static bool IsUnpaid(TourBooking booking) =>
@@ -79,7 +84,7 @@ public class BookingCancellation(
             .ToListAsync(cancellationToken);
     }
 
-    private async Task CancelAsync(IReadOnlyCollection<TourBooking> bookings, string? remark,
+    private async Task CancelAsync(IReadOnlyCollection<TourBooking> bookings, string? remark, DateTimeOffset now,
         Func<TourBooking, decimal, decimal> getRefund, CancellationToken cancellationToken)
     {
         var bookingIds = bookings.Select(x => x.Id).ToList();
@@ -90,7 +95,7 @@ public class BookingCancellation(
 
         foreach (var booking in bookings)
         {
-            booking.Cancel(remark);
+            booking.Cancel(now, remark);
 
             if (!payments.TryGetValue(booking.Id, out var payment)) continue;
 

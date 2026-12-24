@@ -36,7 +36,7 @@ public class Transaction : Entity
         Amount = amount > 0 ? amount : throw new BadRequestException("Amount must be greater than zero.");
         Type = type;
         Status = TransactionStatus.Pending;
-        AddTransactionRecordedDomainEvent(walletId, amount, description, type, DateTime.Now, TransactionCode, AfterTransactionBalance);
+        AddTransactionRecordedDomainEvent(walletId, amount, description, type, TransactionCode, AfterTransactionBalance);
     }
 
     public void Ref(string refTransactionCode)
@@ -78,11 +78,10 @@ public class Transaction : Entity
         decimal amount,
         string? description,
         TransactionType transactionType,
-        DateTime createdDate,
         string transactionCode, decimal availableBalance)
     {
         var orderStartedDomainEvent = new TransactionRecorded(walletId, amount, description ?? string.Empty,
-            transactionType, createdDate,
+            transactionType,
             transactionCode, availableBalance);
 
         AddDomainEvent(orderStartedDomainEvent);

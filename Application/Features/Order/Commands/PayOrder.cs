@@ -21,6 +21,7 @@ public class PayOrderHandler(
     WalletLedger ledger,
     IHangfireStorageService storageService,
     IOrderJobService jobService,
+    TimeProvider clock,
     ILogger<PayOrderHandler> logger) : IRequestHandler<PayOrder>
 {
     public Task Handle(PayOrder request, CancellationToken cancellationToken) =>
@@ -83,7 +84,7 @@ public class PayOrderHandler(
         }
 
         context.PaymentReceipts.Add(new PaymentReceipt(request.OrderCode, request.RefCode, request.Amount, booking.Id,
-            transactionCode, !paysOrder));
+            transactionCode, !paysOrder, clock.GetUtcNow()));
         await context.SaveChangesAsync(cancellationToken);
     }
 }

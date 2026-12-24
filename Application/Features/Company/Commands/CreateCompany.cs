@@ -15,7 +15,7 @@ public record CreateCompanyCommand(string Name, string Email, string Phone, stri
 
 public class CreateCompanyValidator : AbstractValidator<CreateCompanyCommand>
 {
-    public CreateCompanyValidator(ICompanyRepository companyRepository, bool isAdmin)
+    public CreateCompanyValidator(ICompanyRepository companyRepository, IUserContextService userContext)
     {
         var repository = companyRepository;
 
@@ -28,7 +28,7 @@ public class CreateCompanyValidator : AbstractValidator<CreateCompanyCommand>
         RuleFor(x => x.CommissionRate)
             .NotNull().WithMessage("Commission Rate is required.")
             .InclusiveBetween(0, 100).WithMessage("Commission Rate must be between 0 and 100.")
-            .When(_ => isAdmin);
+            .When(_ => userContext.IsAdminRole());
         
         RuleFor(x => x.Address)
             .NotEmpty().WithMessage("Address is required.")
@@ -59,14 +59,6 @@ public class CreateCompanyCommandHandler(ICompanyRepository companyRepository, I
         const string cacheKey = "GetAllCompanies";
         // Companies register themselves, so only an admin may choose the commission
         var isAdmin = userContext.IsAdminRole();
-        var validator = new CreateCompanyValidator(companyRepository, isAdmin);
-        var validationResult = await validator.ValidateAsync(request, cancellationToken);
-
-        if (!validationResult.IsValid)
-        {
-            var errors = validationResult.Errors.Select(e => e.ErrorMessage).ToList();
-            return ApiResponse<bool>.Failure("Validation failed", 400, errors);
-        }
 
         try
         {

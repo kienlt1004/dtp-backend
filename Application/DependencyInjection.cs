@@ -3,9 +3,11 @@ using System.Security.Authentication;
 using Application.Common;
 using Application.Features.Payment;
 using Application.Features.Wallet;
+using FluentValidation;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using RabbitMQ.Client;
 
 namespace Application;
 
@@ -16,8 +18,12 @@ public static class DependencyInjection
         services.AddMediatR(cfg =>
         {
             cfg.RegisterServicesFromAssembly(Assembly.GetExecutingAssembly());
+            // In this order: a caller without permission learns nothing about the validation
             cfg.AddOpenBehavior(typeof(ConfirmUrlBehavior<,>));
+            cfg.AddOpenBehavior(typeof(PermissionBehavior<,>));
+            cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
         });
+        services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
         
         services.AddScoped<WalletLedger>();
         services.AddScoped<BookingCancellation>();
@@ -30,9 +36,27 @@ public static class DependencyInjection
         var mqUsername = ValueOrDefault(mqConnection["Username"], "guest");
         var mqPassword = ValueOrDefault(mqConnection["Password"], "guest");
 
+        // Only for the health check, messages are sent by MassTransit
+        services.AddSingleton(new ConnectionFactory
+        {
+            HostName = mqHost,
+            Port = mqPort,
+            VirtualHost = mqVirtualHost,
+            UserName = mqUsername,
+            Password = mqPassword,
+            AutomaticRecoveryEnabled = false,
+            Ssl = new SslOption(mqHost, enabled: mqUseSsl) { Version = SslProtocols.Tls12 }
+        });
         services.AddMassTransit(config =>
         {
             config.SetKebabCaseEndpointNameFormatter();
+            config.ConfigureHealthCheckOptions(options =>
+            {
+                // No endpoint uses this tag, and an empty list would mean the default tags. The check stays healthy for minutes after the broker stopped answering, so
+                // the API has a check of its own
+                options.Tags.Clear();
+                options.Tags.Add("masstransit");
+            });
 
             config.UsingRabbitMq((ctx, cfg) =>
             {

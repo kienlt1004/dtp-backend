@@ -13,7 +13,7 @@ public record PaymentLinkRequest(
     string BuyerName,
     string BuyerEmail,
     string BuyerPhone,
-    DateTime ExpiresAt);
+    DateTimeOffset ExpiresAt);
 
 public record PaymentLink(string Id, string CheckoutUrl);
 

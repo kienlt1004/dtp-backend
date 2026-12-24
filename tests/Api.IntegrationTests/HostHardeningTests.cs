@@ -3,12 +3,14 @@ using Api.IntegrationTests.Infrastructure;
 using Application.Common;
 using Domain.Common;
 using Domain.Constants;
+using Infrastructure.Common.Settings;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Api.IntegrationTests;
 
@@ -170,11 +172,12 @@ public class HostHardeningTests(ApiFixture fixture)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Missing_or_invalid_firebase_file_does_not_fail_the_operation(bool invalidFile)
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(true, "custom-firebase.json")]
+    public async Task Missing_or_invalid_firebase_file_does_not_fail_the_operation(bool invalidFile, string? configuredFile)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "firebase-adminsdk.json");
+        var path = Path.Combine(AppContext.BaseDirectory, configuredFile ?? "firebase-adminsdk.json");
         Assert.False(File.Exists(path));
         var user = await fixture.CreateUserAsync(ApplicationRole.TOURIST);
         await fixture.UpdateUserAsync(user.Id, x => x.FcmToken = "secret-device-token");
@@ -186,7 +189,8 @@ public class HostHardeningTests(ApiFixture fixture)
         {
             await fixture.ExecuteDbAsync(async db =>
             {
-                var service = new FcmService(db, loggerFactory.CreateLogger<FcmService>());
+                var service = new FcmService(db, Options.Create(new FirebaseSettings { CredentialFile = configuredFile }),
+                    loggerFactory.CreateLogger<FcmService>());
                 await service.SendToUserAsync(user.Id, "Title", "Body");
                 await service.SendToRoleAsync(ApplicationRole.TOURIST, "Title", "Body");
             });

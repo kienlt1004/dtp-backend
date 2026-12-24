@@ -42,12 +42,8 @@ public class GrantLicenseCommandHandler(
                 await authenticationService.GenerateConfirmUrl(staff.Email, request.ConfirmUrl, false)
             ), cancellationToken);
 
-            logger.LogInformation(
-                "Queued UserCreated event: Name={Name}, UserName={UserName}, Email={Email}",
-                staff.Name,
-                staff.UserName,
-                staff.Email
-            );
+            logger.LogInformation("Queued the account email for user {UserId} of company {CompanyId}", staff.Id,
+                request.CompanyId);
 
             await redisCache.RemoveDataAsync(cacheKey);
             return ApiResponse<bool>.SuccessResult(true, "Company Already Granted License");

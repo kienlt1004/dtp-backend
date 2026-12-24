@@ -1,5 +1,6 @@
 ﻿using Application.Contracts;
 using Application.Contracts.Persistence;
+using Domain.Common;
 using Domain.Enum;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -40,7 +41,7 @@ public class GetTransactionHistoryHandler(IDtpDbContext context, IUserContextSer
                 Id = x.Id,
                 Description = x.Description,
                 Amount = x.Amount,
-                CreatedAt = x.CreatedAt,
+                CreatedAt = VietnamTime.FromUtc(x.CreatedAt),
                 Type = x.Type,
                 TransactionCode = x.TransactionCode
             });

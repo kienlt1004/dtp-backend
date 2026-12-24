@@ -34,8 +34,8 @@ public class ErrorHandlingMiddleware(
         }
         else if (error != exception)
         {
-            logger.LogWarning(exception, "The database refused a change of {Method} {Path}, trace {TraceId}",
-                httpContext.Request.Method, httpContext.Request.Path, traceId);
+            logger.LogWarning("The database refused a change of {Method} {Path} with error {ErrorNumber}, trace {TraceId}",
+                httpContext.Request.Method, httpContext.Request.Path, exception.GetDatabaseErrorNumber(), traceId);
         }
 
         var showInternals = environment.IsDevelopment() && error is null;

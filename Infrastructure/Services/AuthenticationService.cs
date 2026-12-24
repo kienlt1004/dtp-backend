@@ -25,7 +25,7 @@ public class AuthenticationService(
     // Also used for locked and inactive accounts, so the answer does not tell which one it is
     private const string InvalidCredentials = "Invalid username, email or password.";
 
-    public async Task<bool> RegisterAsync(RegistrationRequestDto request)
+    public async Task<string> RegisterAsync(RegistrationRequestDto request)
     {
         var user = new User(request.UserName, request.Email, request.Name, request.Address, request.PhoneNumber);
 
@@ -38,7 +38,7 @@ public class AuthenticationService(
         }
 
         await userManager.AddToRoleAsync(user, ApplicationRole.TOURIST);
-        return true;
+        return user.Id;
     }
 
     public async Task<AccessTokenResponse> LoginAsync(LoginRequestDto request)
