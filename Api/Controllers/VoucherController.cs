@@ -24,6 +24,7 @@ public class VoucherController(IMediator mediator, IVoucherRepository repository
     }
     
     [HttpGet("own")]
+    [Authorize]
     [EnableQuery]
     public Task<IQueryable<VoucherResponse>> Own()
     {

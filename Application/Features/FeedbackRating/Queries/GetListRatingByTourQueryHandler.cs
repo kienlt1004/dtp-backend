@@ -36,7 +36,7 @@ namespace Application.Features.Tour.Queries
 
         public async Task<ApiResponse<List<RatingDto>>> Handle(GetListRatingByTourQuery request, CancellationToken cancellationToken)
         {
-            // Lấy danh sách Rating cho Tour theo TourId, include thông tin User để lấy tên và email
+            // Lấy danh sách Rating cho Tour theo TourId, include thông tin User để lấy tên
             var ratings = await _context.Ratings
                 .Include(r => r.User)
                 .Where(r => r.TourId == request.TourId)
@@ -49,7 +49,7 @@ namespace Application.Features.Tour.Queries
                 TourId: r.TourId,
                 UserId: r.UserId,
                 UserName: r.User.Name,
-                UserEmail: r.User.Email,
+                UserEmail: string.Empty, // public endpoint: the field stays for existing clients
                 Star: r.Star,
                 Comment: r.Comment
             // Nếu có hình ảnh, lấy danh sách URL từ ImageUrls

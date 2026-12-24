@@ -1,4 +1,5 @@
 ﻿using Application.Common;
+using Application.Contracts;
 using Application.Contracts.Persistence;
 using Application.Features.Wallet.Events; // PaymentRefunded
 using Domain.Enum;
@@ -18,15 +19,20 @@ namespace Application.Features.Tour.Commands
     {
         private readonly IDtpDbContext _context;
         private readonly IPublisher _publisher;
+        private readonly IUserContextService _userContextService;
 
-        public CloseTourHandler(IDtpDbContext context, IPublisher publisher)
+        public CloseTourHandler(IDtpDbContext context, IPublisher publisher, IUserContextService userContextService)
         {
+            _userContextService = userContextService;
             _context = context;
             _publisher = publisher;
         }
 
         public async Task<ApiResponse<string>> Handle(CloseTourCommand request, CancellationToken cancellationToken)
         {
+            if (await _context.DenyTourAccessAsync<string>(_userContextService, request.TourId, cancellationToken) is { } denied)
+                return denied;
+
             // 1. Lấy Tour gồm các lịch và booking
             var tour = await _context.Tours
                 .Include(t => t.TourSchedules)

@@ -31,7 +31,7 @@ public class OrderPaidHandler(
             }).ToList()
         });
 
-        await fcmService.SendNotificationAsync("Tour đã được đặt thành công", $"Đơn {notification.OrderCode} đã thanh toán thành công.");
+        await fcmService.SendToUserAsync(notification.UserId, "Tour đã được đặt thành công", $"Đơn {notification.OrderCode} đã thanh toán thành công.");
         logger.LogInformation($"Publish Order paid {notification.OrderId}");
     }
 }

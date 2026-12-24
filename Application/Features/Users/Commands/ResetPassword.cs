@@ -18,13 +18,15 @@ public record ResetPasswordCommand(
 
 public class ResetPasswordHandler(
     UserManager<User> userManager,
+    ISessionService sessionService,
     ILogger<ResetPasswordHandler> logger)
     : IRequestHandler<ResetPasswordCommand, ApiResponse<bool>>
 {
     public async Task<ApiResponse<bool>> Handle(ResetPasswordCommand request, CancellationToken cancellationToken)
     {
+        var token = ConfirmationToken.Normalize(request.ConfirmationToken);
         var user = await userManager.Users
-            .Where(u => u.SecureToken == request.ConfirmationToken)
+            .Where(u => u.SecureToken == token)
             .FirstOrDefaultAsync(cancellationToken: cancellationToken);
         
         if (user == null)
@@ -33,7 +35,7 @@ public class ResetPasswordHandler(
             return ApiResponse<bool>.Failure("User not found", 404);
         }
 
-        var result = await userManager.ResetPasswordAsync(user, request.ConfirmationToken, request.NewPassword);
+        var result = await userManager.ResetPasswordAsync(user, token, request.NewPassword);
         
         if (!result.Succeeded)
         {
@@ -43,6 +45,10 @@ public class ResetPasswordHandler(
             return ApiResponse<bool>.Failure("Reset Password failed", (int)HttpStatusCode.BadRequest, errors);
         }
         
+        // Only the owner of the mailbox gets here, so an earlier lockout no longer protects anything
+        if (await userManager.IsLockedOutAsync(user)) await userManager.SetLockoutEndDateAsync(user, null);
+        await sessionService.RevokeAllAsync(user.Id);
+
         logger.LogInformation("Reset Password Successfully");
         return ApiResponse<bool>.SuccessResult(true);
     }

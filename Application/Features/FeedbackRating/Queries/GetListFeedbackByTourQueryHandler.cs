@@ -49,13 +49,14 @@ namespace Application.Features.Tour.Queries
                             .ThenInclude(t => t.Company!)
                     .Include(f => f.User!);
 
-            // 2) Nếu là operator, thêm điều kiện lọc công ty
-            if (_userContextService.IsOperatorRole())
+            // 2) Nếu không phải admin (operator, manager), thêm điều kiện lọc công ty
+            var isAdmin = _userContextService.IsAdminRole();
+            if (!isAdmin)
             {
                 var companyId = _userContextService.GetCompanyId();
                 if (!companyId.HasValue)
                     return ApiResponse<List<FeedbackResponse>>
-                        .Failure("Operator không gắn với công ty nào", 403);
+                        .Failure("Tài khoản không gắn với công ty nào", 403);
 
                 query = query.Where(f =>
                     f.TourSchedule!.Tour.CompanyId == companyId.Value);
@@ -63,7 +64,6 @@ namespace Application.Features.Tour.Queries
 
             // 3) Chạy truy vấn và map DTO
             var feedbacks = await query.ToListAsync(cancellationToken);
-            var isOperator = _userContextService.IsOperatorRole();
             var result = feedbacks.Select(f => new FeedbackResponse(
                 Id: f.Id,
                 TourScheduleId: f.TourScheduleId,
@@ -73,7 +73,7 @@ namespace Application.Features.Tour.Queries
                 Description: f.Description,
                 TourTitle: f.TourSchedule!.Tour.Title,
                 OpenDate: f.TourSchedule.OpenDate!.Value,
-                CompanyName: isOperator ? null : f.TourSchedule.Tour.Company.Name
+                CompanyName: isAdmin ? f.TourSchedule.Tour.Company.Name : null
             )).ToList();
 
             return ApiResponse<List<FeedbackResponse>>

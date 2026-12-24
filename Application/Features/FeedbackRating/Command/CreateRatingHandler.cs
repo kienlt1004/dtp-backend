@@ -41,6 +41,23 @@ namespace Application.Features.Rating.Commands
             if (string.IsNullOrEmpty(userId))
                 return ApiResponse<RatingResponse>.Failure("User is not authenticated", 401);
 
+            if (request.Star is < 1 or > 5)
+                return ApiResponse<RatingResponse>.Failure("Star must be between 1 and 5", 400);
+
+            var booking = await _context.TourBookings
+                .Include(b => b.TourSchedule)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(b => b.Id == request.BookingId && b.UserId == userId, cancellationToken);
+
+            if (booking is null)
+                return ApiResponse<RatingResponse>.Failure("Booking not found", 404);
+
+            if (booking.TourSchedule.TourId != request.TourId)
+                return ApiResponse<RatingResponse>.Failure("The booking is for another tour", 400);
+
+            if (!booking.CanRatting())
+                return ApiResponse<RatingResponse>.Failure("This booking cannot be rated yet", 400);
+
             var existingRating =  _context.Ratings.Any(rating => rating.TourBookingId == request.BookingId);
 
             if (existingRating)
@@ -60,9 +77,6 @@ namespace Application.Features.Rating.Commands
                 _context.ImageUrls.Add(new ImageUrl(rating.Id,image));
             }
             _context.Ratings.Add(rating);
-            var booking = await _context.TourBookings
-                .AsNoTracking()
-                .FirstOrDefaultAsync(b => b.Id == request.BookingId, cancellationToken);
             if (!booking.IsCompleted())
             {
                 booking.ToCompleted();

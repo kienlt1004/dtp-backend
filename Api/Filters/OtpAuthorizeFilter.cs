@@ -1,53 +1,49 @@
 ﻿using Application.Contracts;
+using Application.Contracts.Authentication;
 using Domain.Constants;
 using Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
-using OtpNet;
 
 namespace Api.Filters;
 
 public class OtpAuthorizeFilter(
     UserManager<User> userManager,
     IUserContextService userService,
-    ILogger<OtpAuthorizeFilter> logger
-) : IActionFilter
+    IOtpService otpService
+) : IAsyncActionFilter
 {
-    public void OnActionExecuting(ActionExecutingContext context)
+    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        var otpHeader = context.HttpContext.Request.Headers[ApplicationConst.XOtp].FirstOrDefault();
+        context.Result = await CheckAsync(context.HttpContext.Request.Headers[ApplicationConst.XOtp].FirstOrDefault());
 
-        if (string.IsNullOrEmpty(otpHeader))
-        {
-            context.Result = new BadRequestObjectResult("OTP is required.");
-            return;
-        }
-
-        var userId = userService.GetCurrentUserId()!;
-        var user = userManager.FindByIdAsync(userId).GetAwaiter().GetResult()!;
-
-        if (user.OtpKey is null)
-        {
-            context.Result = new BadRequestObjectResult("OTP is not configured.");
-            return;
-        }
-        
-        // Validate the OTP
-        if (!ValidateOtp(user.OtpKey, otpHeader))
-        {
-            context.Result = new BadRequestObjectResult("Invalid OTP.");
-        }
+        if (context.Result is null) await next();
     }
 
-    public void OnActionExecuted(ActionExecutedContext context)
+    /// <summary>Returns null when the OTP is accepted.</summary>
+    private async Task<IActionResult?> CheckAsync(string? otpHeader)
     {
-        logger.LogInformation("Otp validation executed");
-    }
+        if (string.IsNullOrEmpty(otpHeader)) return new BadRequestObjectResult("OTP is required.");
 
-    private bool ValidateOtp(string secretKey, string otpCode)
-    {
-        var otp = new Totp(Base32Encoding.ToBytes(secretKey));
-        return otp.VerifyTotp(otpCode, out long timeStepMatched, VerificationWindow.RfcSpecifiedNetworkDelay);
+        var userId = userService.GetCurrentUserId();
+        var user = userId is null ? null : await userManager.FindByIdAsync(userId);
+
+        if (user is null) return new UnauthorizedObjectResult("User not found.");
+
+        if (user.OtpKey is null) return new BadRequestObjectResult("OTP is not configured.");
+
+        if (await otpService.IsKeyExposedAsync(user.Id))
+        {
+            return new BadRequestObjectResult("Your OTP setup is no longer safe. Please set up OTP again.");
+        }
+
+        return await otpService.VerifyAsync(user, otpHeader) switch
+        {
+            OtpStatus.Valid => null,
+            OtpStatus.TooManyAttempts => new ObjectResult("Too many OTP attempts. Please try again later.")
+                { StatusCode = StatusCodes.Status429TooManyRequests },
+            _ => new BadRequestObjectResult("Invalid OTP.")
+        };
     }
 }

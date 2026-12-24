@@ -2,12 +2,13 @@ using Application.Common;
 using Application.Contracts.Authentication;
 using Application.Dtos;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace Application.Features.Users.Commands;
 
 public record RefreshTokenCommand(string RefreshToken) : IRequest<ApiResponse<AccessTokenResponse>>;
 
-public class RefreshTokenCommandHandler(IAuthenticationService authenticationService)
+public class RefreshTokenCommandHandler(IAuthenticationService authenticationService, ILogger<RefreshTokenCommandHandler> logger)
     : IRequestHandler<RefreshTokenCommand, ApiResponse<AccessTokenResponse>>
 {
     public async Task<ApiResponse<AccessTokenResponse>> Handle(RefreshTokenCommand request,
@@ -20,7 +21,7 @@ public class RefreshTokenCommandHandler(IAuthenticationService authenticationSer
         }
         catch (Exception ex)
         {
-            return ApiResponse<AccessTokenResponse>.Failure($"An error occurred", 400, [ex.Message]);
+            return ApiResponse<AccessTokenResponse>.FromException(ex, logger);
         }
     }
 }

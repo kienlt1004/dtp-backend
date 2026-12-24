@@ -4,6 +4,7 @@ namespace Domain.Events;
 
 public record OrderPaid() : INotification
 {
+    public string UserId { get; init; }
     public Guid OrderId { get; init; }
     public string OrderCode { get; init; }
     public string TourName { get; set; }

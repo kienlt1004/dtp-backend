@@ -1,4 +1,5 @@
 ﻿using Application.Common;
+using Application.Contracts;
 using Application.Contracts.Persistence;
 using Domain.Entities;
 using MediatR;
@@ -17,14 +18,19 @@ namespace Application.Features.Tour.Commands
     public class AddScheduleHandler : IRequestHandler<AddScheduleCommand, ApiResponse<string>>
     {
         private readonly IDtpDbContext _context;
+        private readonly IUserContextService _userContextService;
 
-        public AddScheduleHandler(IDtpDbContext context)
+        public AddScheduleHandler(IDtpDbContext context, IUserContextService userContextService)
         {
             _context = context;
+            _userContextService = userContextService;
         }
 
         public async Task<ApiResponse<string>> Handle(AddScheduleCommand request, CancellationToken cancellationToken)
         {
+            if (await _context.DenyTourAccessAsync<string>(_userContextService, request.TourId, cancellationToken) is { } denied)
+                return denied;
+
             // Lấy Tour theo TourId, bao gồm TicketType và lịch trình hiện có
             var tour = await _context.Tours
                 .Include(t => t.Tickets)

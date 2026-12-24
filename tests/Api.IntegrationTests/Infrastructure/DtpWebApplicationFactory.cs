@@ -1,0 +1,55 @@
+using System.Collections.Concurrent;
+using Api.Extensions;
+using Application.Contracts.Cloudinary;
+using Application.Contracts.EventBus;
+using Application.Contracts.Firebase;
+using Hangfire.Logging;
+using Infrastructure.Repositories.MessageBroker;
+using MassTransit;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Api.IntegrationTests.Infrastructure;
+
+public class DtpWebApplicationFactory(
+    IReadOnlyDictionary<string, string> settings,
+    Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
+{
+    public RecordingFcmService Fcm { get; } = new();
+    public RecordingCloudinaryService Cloudinary { get; } = new();
+    public ConcurrentQueue<object> PublishedMessages { get; } = new();
+
+    /// <summary>
+    /// Hangfire keeps the logger factory of the last started host in a static field. Without this, the shared host would
+    /// log to a disposed factory, and fail, after a test stopped a host of its own.
+    /// </summary>
+    public override ValueTask DisposeAsync()
+    {
+        LogProvider.SetCurrentLogProvider(null);
+        return base.DisposeAsync();
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment(ConfigurationExtensions.TestingEnvironment);
+
+        // UseSetting reaches Program as command line arguments, the source with the highest precedence.
+        // ConfigureAppConfiguration would be too late: Program reads its settings before the host is built.
+        foreach (var (key, value) in settings) builder.UseSetting(key, value);
+
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IFcmService>();
+            services.AddSingleton<IFcmService>(Fcm);
+            services.RemoveAll<ICloudinaryService>();
+            services.AddSingleton<ICloudinaryService>(Cloudinary);
+            services.RemoveAll<IEventBus>();
+            services.AddTransient<IEventBus>(sp =>
+                new RecordingEventBus(new EventBus(sp.GetRequiredService<IPublishEndpoint>()), PublishedMessages));
+            configureServices?.Invoke(services);
+        });
+    }
+}

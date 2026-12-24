@@ -12,7 +12,7 @@ public class VoucherConfiguration : IEntityTypeConfiguration<Voucher>
 
         builder.HasData(new Voucher
             {
-                Id = Guid.NewGuid(),
+                Id = new Guid("16cb777b-9e88-4416-946e-c49ef6753047"),
                 Code = "8OMPKJGX2P",
                 MaxDiscountAmount = 100000,
                 Percent = 0.1,
@@ -20,12 +20,12 @@ public class VoucherConfiguration : IEntityTypeConfiguration<Voucher>
                 Quantity = 100,
                 Description = "Giảm 10% tối đa 100K",
                 IsDeleted = false,
-                CreatedAt = DateTime.Now,
+                CreatedAt = new DateTime(2025, 5, 8, 21, 27, 52, 407, DateTimeKind.Local).AddTicks(4398),
                 CreatedBy = "System"
             },
             new Voucher
             {
-                Id = Guid.NewGuid(),
+                Id = new Guid("e3cbd5b5-22e8-4e83-a79d-88b91b18d9e2"),
                 Code = "8OMPKJGX2F",
                 MaxDiscountAmount = 150000,
                 Percent = 0.2,
@@ -33,12 +33,12 @@ public class VoucherConfiguration : IEntityTypeConfiguration<Voucher>
                 Quantity = 50,
                 Description = "Giảm 20% tối đa 150K",
                 IsDeleted = false,
-                CreatedAt = DateTime.Now,
+                CreatedAt = new DateTime(2025, 5, 8, 21, 27, 52, 407, DateTimeKind.Local).AddTicks(4416),
                 CreatedBy = "System"
             },
             new Voucher
             {
-                Id = Guid.NewGuid(),
+                Id = new Guid("553a8605-e1b9-4f0d-857f-942e08e279f3"),
                 Code = "8OMPKJGXE3",
                 MaxDiscountAmount = 200000,
                 Percent = 0.5,
@@ -46,7 +46,7 @@ public class VoucherConfiguration : IEntityTypeConfiguration<Voucher>
                 Quantity = 20,
                 Description = "Giảm 50% tối đa 200K",
                 IsDeleted = false,
-                CreatedAt = DateTime.Now,
+                CreatedAt = new DateTime(2025, 5, 8, 21, 27, 52, 407, DateTimeKind.Local).AddTicks(4424),
                 CreatedBy = "System"
             });
     }

@@ -1,4 +1,5 @@
-﻿using Domain.Enum;
+﻿using Domain.Common;
+using Domain.Enum;
 using Domain.Events;
 using Domain.Extensions;
 using Domain.ValueObject;
@@ -64,7 +65,7 @@ public partial class TourBooking : Entity
     {
         if (!voucher.IsValid())
         {
-            throw new ArgumentException("Invalid voucher");
+            throw new BusinessException("Invalid voucher");
         }
 
         VoucherCode = voucher.Code;
@@ -166,6 +167,7 @@ public partial class TourBooking : Entity
     {
         var orderPaid = new OrderPaid
         {
+             UserId = UserId,
              OrderId = Id,
              OrderCode = Code,
              TourName = TourSchedule.Tour.Title,
@@ -188,6 +190,7 @@ public partial class TourBooking : Entity
     {
         var orderPaid = new OrderCanceled()
         {
+            UserId = UserId,
             OrderId = Id,
             OrderCode = Code,
             TourName = TourSchedule.Tour.Title,

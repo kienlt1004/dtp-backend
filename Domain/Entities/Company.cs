@@ -11,7 +11,9 @@ public partial class Company : AuditEntity
 
     public string TaxCode { get; set; } = null!;
     
-    public double CommissionRate { get; set; } = 0.1;
+    public const double DefaultCommissionRate = 0.1;
+
+    public double CommissionRate { get; set; } = DefaultCommissionRate;
 
     public bool Licensed { get; set; } = false;
 

@@ -1,14 +1,15 @@
-using System.Net;
 using Application.Common;
 using Application.Contracts.Caching;
 using Application.Contracts.Persistence;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace Application.Features.Company.Commands;
 
 public record DeleteCompanyCommand(Guid Id) : IRequest<ApiResponse<bool>>;
 
-public class DeleteCompanyCommandHandler(ICompanyRepository companyRepository, IRedisCacheService redisCache)
+public class DeleteCompanyCommandHandler(ICompanyRepository companyRepository, IRedisCacheService redisCache,
+    ILogger<DeleteCompanyCommandHandler> logger)
     : IRequestHandler<DeleteCompanyCommand, ApiResponse<bool>>
 {
     public async Task<ApiResponse<bool>> Handle(DeleteCompanyCommand request, CancellationToken cancellationToken)
@@ -28,7 +29,7 @@ public class DeleteCompanyCommandHandler(ICompanyRepository companyRepository, I
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Failure($"An error occurred", (int)HttpStatusCode.BadRequest, new List<string> { ex.Message });
+            return ApiResponse<bool>.FromException(ex, logger);
         }
     }
 }

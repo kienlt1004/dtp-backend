@@ -1,10 +1,12 @@
-using System.Net;
 using Application.Common;
+using Application.Contracts;
 using Application.Contracts.Caching;
 using Application.Contracts.Firebase;
 using Application.Contracts.Persistence;
+using Domain.Constants;
 using FluentValidation;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace Application.Features.Company.Commands;
 
@@ -13,7 +15,7 @@ public record CreateCompanyCommand(string Name, string Email, string Phone, stri
 
 public class CreateCompanyValidator : AbstractValidator<CreateCompanyCommand>
 {
-    public CreateCompanyValidator(ICompanyRepository companyRepository)
+    public CreateCompanyValidator(ICompanyRepository companyRepository, bool isAdmin)
     {
         var repository = companyRepository;
 
@@ -25,7 +27,8 @@ public class CreateCompanyValidator : AbstractValidator<CreateCompanyCommand>
         
         RuleFor(x => x.CommissionRate)
             .NotEmpty().WithMessage("Commission Rate is required.")
-            .InclusiveBetween(0, 100).WithMessage("Commission Rate must be between 0 and 100.");
+            .InclusiveBetween(0, 100).WithMessage("Commission Rate must be between 0 and 100.")
+            .When(_ => isAdmin);
         
         RuleFor(x => x.Address)
             .NotEmpty().WithMessage("Address is required.")
@@ -47,13 +50,16 @@ public class CreateCompanyValidator : AbstractValidator<CreateCompanyCommand>
     }
 }
 
-public class CreateCompanyCommandHandler(ICompanyRepository companyRepository, IRedisCacheService redisCache, IFcmService fcmService)
+public class CreateCompanyCommandHandler(ICompanyRepository companyRepository, IRedisCacheService redisCache, IFcmService fcmService,
+    IUserContextService userContext, ILogger<CreateCompanyCommandHandler> logger)
     : IRequestHandler<CreateCompanyCommand, ApiResponse<bool>>
 {
     public async Task<ApiResponse<bool>> Handle(CreateCompanyCommand request, CancellationToken cancellationToken)
     {
         const string cacheKey = "GetAllCompanies";
-        var validator = new CreateCompanyValidator(companyRepository);
+        // Companies register themselves, so only an admin may choose the commission
+        var isAdmin = userContext.IsAdminRole();
+        var validator = new CreateCompanyValidator(companyRepository, isAdmin);
         var validationResult = await validator.ValidateAsync(request, cancellationToken);
 
         if (!validationResult.IsValid)
@@ -64,17 +70,18 @@ public class CreateCompanyCommandHandler(ICompanyRepository companyRepository, I
 
         try
         {
-            var newCompany = new Domain.Entities.Company(request.Name, request.Email, request.Phone, request.TaxCode, request.Address, request.CommissionRate);
+            var newCompany = new Domain.Entities.Company(request.Name, request.Email, request.Phone, request.TaxCode, request.Address,
+                isAdmin ? request.CommissionRate : Domain.Entities.Company.DefaultCommissionRate);
   
             await companyRepository.UpsertCompanyAsync(newCompany);
 
             await redisCache.RemoveDataAsync(cacheKey);
-            await fcmService.SendNotificationAsync("Yêu cầu tạo công ty", $"Một công ty mới tên {request.Name} yêu cầu tạo được cấp phép.");
+            await fcmService.SendToRoleAsync(ApplicationRole.ADMIN, "Yêu cầu tạo công ty", $"Một công ty mới tên {request.Name} yêu cầu tạo được cấp phép.");
             return ApiResponse<bool>.SuccessResult(true, "Company created successfully");
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Failure($"An error occurred", (int)HttpStatusCode.BadRequest, [ex.Message]);
+            return ApiResponse<bool>.FromException(ex, logger);
         }
     }
 }

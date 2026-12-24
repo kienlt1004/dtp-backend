@@ -2,10 +2,12 @@ using Application.Contracts.EventBus;
 using Application.Contracts.Persistence;
 using Application.Extensions;
 using Application.Features.Wallet.Events;
+using Domain.Common;
 using Domain.Constants;
 using Domain.Entities;
 using Domain.Extensions;
 using Infrastructure.Contexts;
+using Infrastructure.Services;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -15,25 +17,25 @@ namespace Infrastructure.Repositories.Persistence;
 public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userManager,
     IPublisher publisher) : ICompanyRepository
 {
-    public async Task<Company> GrantCompanyAsync(Guid id)
+    public async Task<GrantedCompany> GrantCompanyAsync(Guid id)
     {
         var existCompany = await GetCompanyAsync(id, false);
         if (existCompany is null)
-            throw new InvalidOperationException("Company not found.");
+            throw new BusinessException("Company not found.");
 
         existCompany.AcceptLicense();
 
-        await CreateUserForCompanyAsync(existCompany);
+        var (user, initialPassword) = await CreateUserForCompanyAsync(existCompany);
         await dbContext.SaveChangesAsync();
-        return existCompany;
+        return new GrantedCompany(existCompany, user, initialPassword);
     }
 
-    private async Task CreateUserForCompanyAsync(Company company)
+    private async Task<(User User, string InitialPassword)> CreateUserForCompanyAsync(Company company)
     {
         var userName = company.Email.RemoveSubstring(ApplicationConst.GmailDomain).Trim();
 
         if (string.IsNullOrWhiteSpace(userName))
-            throw new InvalidOperationException("Derived username from company email is invalid.");
+            throw new BusinessException("Derived username from company email is invalid.");
 
         var user = new User(
             userName: userName,
@@ -43,17 +45,18 @@ public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userMan
             phoneNumber: company.Phone
         );
 
-        var defaultPassword = $"{userName}{ApplicationConst.DefaultPassword}";
+        var initialPassword = InitialPassword.Generate();
 
-        var creationResult = await userManager.CreateAsync(user, defaultPassword);
+        var creationResult = await userManager.CreateAsync(user, initialPassword);
         if (!creationResult.Succeeded)
         {
             var errorDetails = string.Join("; ", creationResult.Errors.Select(e => e.Description));
-            throw new InvalidOperationException($"Failed to create user account: {errorDetails}");
+            throw new BusinessException($"Failed to create user account: {errorDetails}");
         }
 
         await userManager.AddToRoleAsync(user, ApplicationRole.OPERATOR);
         user.AssignCompany(company.Id);
+        return (user, initialPassword);
     }
 
     public async Task<IEnumerable<Company>> GetCompaniesAsync() =>

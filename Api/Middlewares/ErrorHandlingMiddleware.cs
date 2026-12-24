@@ -1,9 +1,13 @@
 ﻿using System.Net;
+using Application.Common;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Middlewares;
 
-public class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandlingMiddleware> logger)
+public class ErrorHandlingMiddleware(
+    RequestDelegate next,
+    ILogger<ErrorHandlingMiddleware> logger,
+    IHostEnvironment environment)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -13,12 +17,23 @@ public class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandling
         }
         catch (Exception ex)
         {
+            if (context.Response.HasStarted) throw;
+
             await HandleExceptionAsync(context, ex);
         }
     }
     
     private async Task HandleExceptionAsync(HttpContext httpContext, Exception exception)
     {
+        var isBusinessError = exception.IsBusinessError();
+        if (!isBusinessError)
+        {
+            logger.LogError(exception, "Unhandled exception for {Method} {Path}",
+                httpContext.Request.Method, httpContext.Request.Path);
+        }
+
+        var showInternals = environment.IsDevelopment();
+        var title = isBusinessError || showInternals ? exception.Message : ExceptionExtensions.GenericMessage;
         ProblemDetails problem;
 
         switch (exception)
@@ -26,18 +41,18 @@ public class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandling
             case AggregateException aggregateException:
                 problem = new()
                 {
-                    Title = aggregateException.Message,
+                    Title = title,
                     Status = StatusCodes.Status403Forbidden,
-                    Detail = aggregateException.InnerException?.Message,
+                    Detail = showInternals ? aggregateException.InnerException?.Message : null,
                     Type = nameof(AggregateException)
                 };
                 break;
             default:
                 problem = new ()
                 {
-                    Title = exception.Message,
+                    Title = title,
                     Status = StatusCodes.Status404NotFound,
-                    Detail = exception.StackTrace,
+                    Detail = showInternals ? exception.StackTrace : null,
                     Type = nameof(HttpStatusCode.InternalServerError)
                 };
                 break;

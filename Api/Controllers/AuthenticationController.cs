@@ -1,3 +1,4 @@
+using Api.Extensions;
 using Application.Common;
 using Application.Contracts;
 using Application.Features.Users.Commands;
@@ -6,6 +7,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Api.Controllers;
 
@@ -18,6 +20,7 @@ public class AuthenticationController(
     : BaseController
 {
     [HttpPost("login")]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
     public async Task<IActionResult> Login([FromBody] LoginCommand request)
     {
         var response = await mediator.Send(request);
@@ -25,6 +28,7 @@ public class AuthenticationController(
     }
 
     [HttpPost("register")]
+    [EnableRateLimiting(RateLimitPolicies.Register)]
     public async Task<IActionResult> Register([FromBody] RegistrationCommand request)
     {
         var response = await mediator.Send(request);
@@ -46,7 +50,7 @@ public class AuthenticationController(
     }
 
     [HttpPost("refresh")]
-    [Authorize]
+    [EnableRateLimiting(RateLimitPolicies.Refresh)]
     public async Task<IActionResult> Refresh([FromBody] RefreshTokenCommand command)
     {
         var response = await mediator.Send(command);
@@ -61,6 +65,7 @@ public class AuthenticationController(
     }
 
     [HttpPost("forget-password")]
+    [EnableRateLimiting(RateLimitPolicies.Password)]
     public async Task<IActionResult> ForgetPassword([FromBody] ForgetPasswordCommand command)
     {
         var response = await mediator.Send(command);
@@ -68,6 +73,7 @@ public class AuthenticationController(
     }
 
     [HttpPost("reset-password")]
+    [EnableRateLimiting(RateLimitPolicies.Password)]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordCommand command)
     {
         var response = await mediator.Send(command);
@@ -75,6 +81,7 @@ public class AuthenticationController(
     }
 
     [HttpPut("store-token")]
+    [Authorize]
     public async Task<IActionResult> StoreToken([FromBody] string fcmToken)
     {
         var userId = userContextService.GetCurrentUserId();

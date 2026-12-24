@@ -18,8 +18,11 @@ public class WalletController(IMediator mediator) : ODataController
     [HttpGet("otp")]
     public async Task<ActionResult> OtpConfig()
     {
-        var imageUrl = await mediator.Send(new OtpUserConfig());
-        return Ok(imageUrl);
+        Response.Headers.CacheControl = "no-store";
+
+        var currentOtp = Request.Headers[ApplicationConst.XOtp].FirstOrDefault();
+        var result = await mediator.Send(new OtpUserConfig(currentOtp));
+        return result.Success ? Ok(result.Data) : StatusCode(result.StatusCode, result.Message);
     }
 
     [HttpGet]

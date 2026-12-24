@@ -1,4 +1,5 @@
 ﻿using Application.Common;
+using Application.Contracts;
 using Application.Contracts.Persistence;
 using Domain.Enum;
 using MediatR;
@@ -27,14 +28,19 @@ namespace Application.Features.Tour.Commands
     public class UpdateTicketScheduleByTicketKindHandler : IRequestHandler<UpdateTicketScheduleByTicketKindCommand, ApiResponse<string>>
     {
         private readonly IDtpDbContext _context;
+        private readonly IUserContextService _userContextService;
 
-        public UpdateTicketScheduleByTicketKindHandler(IDtpDbContext context)
+        public UpdateTicketScheduleByTicketKindHandler(IDtpDbContext context, IUserContextService userContextService)
         {
             _context = context;
+            _userContextService = userContextService;
         }
 
         public async Task<ApiResponse<string>> Handle(UpdateTicketScheduleByTicketKindCommand request, CancellationToken cancellationToken)
         {
+            if (await _context.DenyTourAccessAsync<string>(_userContextService, request.TourId, cancellationToken) is { } denied)
+                return denied;
+
             // Ép _context sang DbContext để sử dụng Entry
             var dbContext = _context as DbContext;
             if (dbContext == null)

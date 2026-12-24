@@ -2,9 +2,11 @@ using Domain.Entities;
 
 namespace Application.Contracts.Persistence;
 
+public record GrantedCompany(Company Company, User Operator, string InitialPassword);
+
 public interface ICompanyRepository
 {
-    Task<Company> GrantCompanyAsync(Guid id);
+    Task<GrantedCompany> GrantCompanyAsync(Guid id);
     Task<IEnumerable<Company>> GetCompaniesAsync();
     Task<Company?> GetCompanyAsync(Guid id, bool noTracking = true);
     Task<bool> UpsertCompanyAsync(Company company);

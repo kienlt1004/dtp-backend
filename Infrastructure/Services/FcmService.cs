@@ -1,54 +1,81 @@
 using Application.Contracts.Firebase;
-using Domain.Constants;
-using Domain.Entities;
 using FirebaseAdmin;
 using FirebaseAdmin.Messaging;
 using Google.Apis.Auth.OAuth2;
 using Infrastructure.Contexts;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Infrastructure.Services;
 
-public class FcmService : IFcmService
+public class FcmService(DtpDbContext dbContext, ILogger<FcmService> logger) : IFcmService
 {
-    private readonly DtpDbContext _dbContext;
-    private readonly ILogger<FcmService> _logger;
-    private static bool _initialized;
+    private const string CredentialFile = "firebase-adminsdk.json";
+    private const int MaxMessagesPerCall = 500;
+    private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(10);
+    private static readonly object InitializationLock = new();
 
-    public FcmService(DtpDbContext dbContext, ILogger<FcmService> logger)
+    public Task SendToUserAsync(string userId, string title, string body) =>
+        SendAsync(dbContext.Users.Where(x => x.Id == userId).Select(x => x.FcmToken), title, body);
+
+    public Task SendToRoleAsync(string role, string title, string body)
     {
-        _dbContext = dbContext;
-        _logger = logger;
-        
-        if (!_initialized)
+        var tokens =
+            from user in dbContext.Users
+            join userRole in dbContext.UserRoles on user.Id equals userRole.UserId
+            join identityRole in dbContext.Roles on userRole.RoleId equals identityRole.Id
+            where identityRole.Name == role && user.IsActive
+            select user.FcmToken;
+        return SendAsync(tokens, title, body);
+    }
+
+    private async Task SendAsync(IQueryable<string?> tokenQuery, string title, string body)
+    {
+        try
         {
-            FirebaseApp.Create(new AppOptions()
+            var tokens = await tokenQuery.Where(x => x != null && x != "").Distinct().ToListAsync();
+            if (tokens.Count == 0) return;
+
+            var messaging = GetMessaging();
+            if (messaging is null)
             {
-                Credential = GoogleCredential.FromFile(Path.Combine(AppContext.BaseDirectory, "firebase-adminsdk.json")),
-            });
-            _initialized = true;
+                logger.LogWarning("Notification skipped: {File} was not found", CredentialFile);
+                return;
+            }
+
+            using var timeout = new CancellationTokenSource(SendTimeout);
+            foreach (var chunk in tokens.Chunk(MaxMessagesPerCall))
+            {
+                var response = await messaging.SendEachForMulticastAsync(new MulticastMessage
+                {
+                    Tokens = chunk!,
+                    Notification = new Notification { Title = title, Body = body }
+                }, timeout.Token);
+
+                logger.LogInformation("Notifications sent: {SuccessCount}, failed: {FailureCount}",
+                    response.SuccessCount, response.FailureCount);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Only the type: messages of the Firebase client can contain device tokens
+            logger.LogError("Notification failed: {ErrorType}", ex.GetType().Name);
         }
     }
 
-    public async Task SendNotificationAsync(string title, string body)
+    private static FirebaseMessaging? GetMessaging()
     {
-        var tokens = await _dbContext.Users
-            .Where(u => u.FcmToken != null)
-            .Select(u => u.FcmToken)
-            .ToListAsync();
-
-        var messages = tokens.Select(token => new Message
+        lock (InitializationLock)
         {
-            Token = token,
-            Notification = new Notification { Title = title, Body = body }
-        });
+            if (FirebaseApp.DefaultInstance is null)
+            {
+                var path = Path.Combine(AppContext.BaseDirectory, CredentialFile);
+                if (!File.Exists(path)) return null;
 
-        foreach (var message in messages)
-        {
-            await FirebaseMessaging.DefaultInstance.SendAsync(message);
-            _logger.LogInformation("Successfully sent message: {Message}", message);
+                FirebaseApp.Create(new AppOptions { Credential = GoogleCredential.FromFile(path) });
+            }
+
+            return FirebaseMessaging.DefaultInstance;
         }
     }
 }
