@@ -63,6 +63,10 @@ public class TourSchedule : AuditEntity
         return _tourScheduleTickets.Single(x => x.TicketTypeId == ticketTypeId).IsAvailable();
     }
 
+    /// <summary>The ticket that can be bought on this schedule, or null when the type is not sold on it.</summary>
+    public TourScheduleTicket? FindTicket(Guid ticketTypeId) =>
+        _tourScheduleTickets.SingleOrDefault(x => x.TicketTypeId == ticketTypeId && !x.IsDeleted);
+
     public bool HasAvailableTicket(int quantity, Guid ticketTypeId)
     {
         var tourScheduleTicket = _tourScheduleTickets.Single(x => x.TicketTypeId == ticketTypeId);
@@ -80,10 +84,6 @@ public class TourSchedule : AuditEntity
         return OpenDate < DateTime.Now;
     }
 
-    public decimal GrossSettlementCost()
-    {
-       return TourBookings.Where(x=> x.IsCompleted()).Sum(x => x.NetCost());
-    }
     public bool IsCompleted()
     {
         return TourBookings.All(x => x.IsCompleted()) && IsStarted();

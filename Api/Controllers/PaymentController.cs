@@ -1,9 +1,10 @@
-﻿using Application.Features.Order.Commands;
+﻿using Api.Middlewares;
+using Application.Contracts.Payments;
+using Application.Features.Order.Commands;
 using Application.Features.Payment.Commands;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Net.payOS;
 using Net.payOS.Types;
 
 namespace Api.Controllers;
@@ -11,11 +12,12 @@ namespace Api.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 public class PaymentController(
-    PayOS payOs,
+    IPaymentGateway gateway,
     IMediator mediator) : ControllerBase
 {
     [Authorize]
     [HttpPost]
+    [NoRequestTransaction]
     public async Task<ActionResult> Checkout(PaymentProcessor request)
     {
         var result = await mediator.Send(request);
@@ -25,22 +27,16 @@ public class PaymentController(
             None: () => NotFound($"Order ({request.BookingId}) not found."));
     }
 
+    /// <summary>PayOS sends the message again unless it gets a 2xx answer, so that is only sent after the commit.</summary>
     [HttpPost("callback")]
+    [NoRequestTransaction]
     public async Task<IActionResult> PayOsTransferHandler(WebhookType body)
     {
-        try
-        {
-            _ = payOs.verifyPaymentWebhookData(body);
-        }
-        catch (Exception)
-        {
-            return NoContent();
-        }
+        if (!gateway.TryReadWebhook(body, out var transfer)) return BadRequest();
 
-        if (body.success)
+        if (transfer is not null)
         {
-            var data = body.data;
-            await mediator.Send(new PayOrder(data.orderCode, data.amount, data.reference));
+            await mediator.Send(new PayOrder(transfer.OrderCode, transfer.Amount, transfer.Reference));
         }
         return Ok();
     }

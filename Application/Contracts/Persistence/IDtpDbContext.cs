@@ -48,6 +48,8 @@ public interface IDtpDbContext
     public DbSet<ExternalTransaction> ExternalTransaction { get; set; } 
     
     public DbSet<SystemSetting> SystemSetting { get; set; }
+    public DbSet<Settlement> Settlements { get; set; }
+    public DbSet<PaymentReceipt> PaymentReceipts { get; set; }
 
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);

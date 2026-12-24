@@ -48,7 +48,6 @@ public class OrderTests(ApiFixture fixture)
         var tour = await fixture.CreateTourAsync(await fixture.CreateCompanyAsync());
         var orderId = await PlaceOrderAsync(client, owner.Id, tour);
         await AddPaymentAsync(orderId);
-        await AddRefundSettingsAsync();
         var order = await fixture.ExecuteDbAsync(db => db.TourBookings.AsNoTracking().SingleAsync(x => x.Id == orderId));
 
         // What the payment callback sends after it verified the signature of PayOS
@@ -142,14 +141,6 @@ public class OrderTests(ApiFixture fixture)
         return await fixture.ExecuteDbAsync(db =>
             db.TourBookings.Where(x => x.UserId == userId).Select(x => x.Id).SingleAsync());
     }
-
-    /// <summary>No migration creates these, and cancelling a paid order fails without them.</summary>
-    private Task AddRefundSettingsAsync() => fixture.ExecuteDbAsync(async db =>
-    {
-        db.SystemSetting.AddRange(Enum.GetValues<SettingKey>().Select(key =>
-            new SystemSetting { Id = Guid.NewGuid(), SettingCode = SettingCode.Refund, SettingKey = key, SettingValue = 1 }));
-        await db.SaveChangesAsync();
-    });
 
     /// <summary>Puts the order in the state it has while the customer is on the PayOS page.</summary>
     private Task<string> AddPaymentAsync(Guid orderId) => fixture.ExecuteDbAsync(async db =>

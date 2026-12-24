@@ -8,15 +8,15 @@ public class HangfireStorageService(JobStorage jobStorage) : IHangfireStorageSer
 {
     private readonly IMonitoringApi _api = jobStorage.GetMonitoringApi();
 
-    public string GetScheduleJobIdByArgId(string methodName, Guid argId, int? from = null, int? count = null)
+    public string? GetScheduleJobIdByArgId(string methodName, Guid argId, int? from = null, int? count = null)
     {
         var list = _api.ScheduledJobs(from ?? 0, count ?? int.MaxValue);
-        if (list == null) return string.Empty;
+        if (list == null) return null;
         var item = list.FirstOrDefault(kv =>
         {
             var job = kv.Value.Job;
             if (job == null) return false;
-            return (Guid)(job.Args.FirstOrDefault() ?? Guid.Empty) == argId
+            return job.Args.FirstOrDefault() is Guid id && id == argId
                    && job.Method.Name == methodName;
         });
 

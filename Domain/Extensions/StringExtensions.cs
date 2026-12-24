@@ -1,38 +1,27 @@
-﻿using System.Text;
+﻿using System.Security.Cryptography;
 
 namespace Domain.Extensions;
 
 public static class StringExtensions
 {
     
-    private static readonly string Characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    public static string Random(this string source)
-    {
-        Random random = new Random();
-        char[] result = new char[source.Length];
+    private const string Characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    private const string ReferenceCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
 
-        for (int i = 0; i < source.Length; i++)
-        {
-            result[i] = source[random.Next(source.Length)];
-        }
+    public static string GenerateCode(int length = 10) => RandomNumberGenerator.GetString(Characters, length);
 
-        return new string(result);
-    }
-    
-    public static string GenerateCode(int length = 10)
-    {
-        Random random = new Random();
-        var voucherCode = new StringBuilder();
+    /// <summary>
+    /// A code for a transaction or ticket. The 62 random bits of 12 characters make a repetition practically impossible.
+    /// </summary>
+    public static string GenerateReference(int length = 12) =>
+        RandomNumberGenerator.GetString(ReferenceCharacters, length);
 
-        for (int i = 0; i < length; i++)
-        {
-            int index = random.Next(Characters.Length);
-            voucherCode.Append(Characters[index]);
-        }
+    /// <summary>
+    /// A code that is also a number for <see cref="ToLong"/>. Its 48 bits stay below 2^53 - 1, the highest order code
+    /// that PayOS accepts, but are too few to rule out a repetition: check that the code is free.
+    /// </summary>
+    public static string GenerateOrderCode() => RandomNumberGenerator.GetHexString(12, lowercase: true);
 
-        return voucherCode.ToString();
-    }
-    
     public static long ToLong(this string input)
     {
         return Convert.ToInt64(input, 16);

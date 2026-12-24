@@ -35,19 +35,15 @@ public class Voucher : AuditEntity
     public bool IsValid()
     {
         // Check if the voucher is expired
-        return DateTime.Now <= ExpiryDate && AvailableVoucher > 0;
+        return !IsDeleted && DateTime.Now <= ExpiryDate && AvailableVoucher > 0;
     }
 
+    /// <summary>In whole dong, and never more than the order costs.</summary>
     public decimal ApplyVoucherDiscount(decimal orderTotal)
     {
-        if (Percent > 0)
-        {
-            var discountAmount = orderTotal * (decimal)Percent;
+        var discountAmount = Percent > 0 ? orderTotal * (decimal)Percent : MaxDiscountAmount;
 
-            return discountAmount > MaxDiscountAmount ? MaxDiscountAmount : discountAmount;
-        }
-
-        return MaxDiscountAmount;
+        return Math.Min(Money.RoundToDong(Math.Min(discountAmount, MaxDiscountAmount)), orderTotal);
     }
 
     public void CalAvailableVoucher(int used)

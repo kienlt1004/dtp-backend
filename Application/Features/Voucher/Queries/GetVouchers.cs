@@ -30,7 +30,7 @@ public class GetVouchersHandler(IDtpDbContext context) : IRequestHandler<GetVouc
             .Select(v => new
             {
                 Voucher = v,
-                Used = context.TourBookings.Count(b => b.VoucherCode == v.Code && b.Status == BookingStatus.Paid)
+                Used = context.TourBookings.Count(b => b.VoucherCode == v.Code && b.Status != BookingStatus.Cancelled)
             })
             .Select(x => new VoucherResponse()
             {

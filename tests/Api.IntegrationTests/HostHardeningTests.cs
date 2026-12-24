@@ -20,14 +20,11 @@ public class HostHardeningTests(ApiFixture fixture)
     [Fact]
     public async Task Unexpected_error_does_not_reveal_internals()
     {
-        using var client = (await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST)).Client;
+        using var client = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+        var tour = await fixture.CreateTourAsync(await fixture.CreateCompanyAsync());
 
-        // The schedule does not exist, which the handler does not expect
-        using var response = await client.SendJsonAsync("POST", "/api/order", new
-        {
-            tourScheduleId = Guid.NewGuid(), name = "Guest", phoneNumber = "0912345678", email = "guest@example.test",
-            tickets = new[] { new { ticketTypeId = Guid.NewGuid(), quantity = 1 } }
-        });
+        // Without images, which the handler does not expect
+        using var response = await client.SendJsonAsync("PUT", $"/api/tour/tourinfor/{tour.TourId}", new { title = "Tour" });
 
         var body = await response.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);

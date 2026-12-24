@@ -6,6 +6,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Infrastructure.Services;
 
+/// <summary>
+/// Not scheduled anywhere, and it must stay that way until both bugs are fixed together. The filter is inverted: it
+/// selects old records that are <b>not</b> deleted. That has done no harm only because the change tracker is cleared
+/// before saving, so nothing is ever removed. Fixing one of the two alone deletes live data.
+/// </summary>
 public class HangfireJobService(DtpDbContext dtpDbContext, ILogger<HangfireJobService> logger)
     : IHangfireJobService
 {

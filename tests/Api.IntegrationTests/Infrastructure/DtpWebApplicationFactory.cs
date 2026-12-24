@@ -3,6 +3,7 @@ using Api.Extensions;
 using Application.Contracts.Cloudinary;
 using Application.Contracts.EventBus;
 using Application.Contracts.Firebase;
+using Application.Contracts.Payments;
 using Hangfire.Logging;
 using Infrastructure.Repositories.MessageBroker;
 using MassTransit;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Net.payOS;
 
 namespace Api.IntegrationTests.Infrastructure;
 
@@ -20,6 +22,7 @@ public class DtpWebApplicationFactory(
 {
     public RecordingFcmService Fcm { get; } = new();
     public RecordingCloudinaryService Cloudinary { get; } = new();
+    public RecordingPaymentGateway Payments { get; } = new();
     public ConcurrentQueue<object> PublishedMessages { get; } = new();
 
     /// <summary>
@@ -46,6 +49,12 @@ public class DtpWebApplicationFactory(
             services.AddSingleton<IFcmService>(Fcm);
             services.RemoveAll<ICloudinaryService>();
             services.AddSingleton<ICloudinaryService>(Cloudinary);
+            services.RemoveAll<IPaymentGateway>();
+            services.AddSingleton<IPaymentGateway>(sp =>
+            {
+                Payments.PayOs = sp.GetRequiredService<PayOS>();
+                return Payments;
+            });
             services.RemoveAll<IEventBus>();
             services.AddTransient<IEventBus>(sp =>
                 new RecordingEventBus(new EventBus(sp.GetRequiredService<IPublishEndpoint>()), PublishedMessages));

@@ -11,5 +11,8 @@ public class TourBookingConfiguration : IEntityTypeConfiguration<TourBooking>
         builder.HasOne(b => b.TourSchedule) 
             .WithMany(s => s.TourBookings) 
             .HasForeignKey(b => b.TourScheduleId);
+
+        // PayOS identifies the order by it
+        builder.HasIndex(b => b.RefCode).IsUnique();
     }
 }

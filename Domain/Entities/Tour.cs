@@ -51,6 +51,9 @@ public partial class Tour : AuditEntity
         Pickinfor = pickinfor;
     }
 
+    /// <summary>Days between the first and the last day of the tour. Needs TourDestinations.</summary>
+    public int DaysUntilEnd() => TourDestinations.Max(x => x.SortOrderByDate) ?? 0;
+
     public decimal OnlyFromCost()
     {
         return Tickets.Select(x => x.DefaultNetCost).Min();

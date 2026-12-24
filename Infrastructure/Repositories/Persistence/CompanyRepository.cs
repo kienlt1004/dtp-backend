@@ -1,21 +1,19 @@
-using Application.Contracts.EventBus;
 using Application.Contracts.Persistence;
 using Application.Extensions;
-using Application.Features.Wallet.Events;
+using Application.Features.Payment;
 using Domain.Common;
 using Domain.Constants;
 using Domain.Entities;
 using Domain.Extensions;
 using Infrastructure.Contexts;
 using Infrastructure.Services;
-using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Repositories.Persistence;
 
 public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userManager,
-    IPublisher publisher) : ICompanyRepository
+    BookingCancellation cancellation) : ICompanyRepository
 {
     public async Task<GrantedCompany> GrantCompanyAsync(Guid id)
     {
@@ -117,36 +115,14 @@ public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userMan
 
             var tourId = tours.Select(t => t.Id).ToList();
 
-            var tourSchedules =
-                await dbContext.TourSchedules.Include(t => t.Tour)
-                    .Include(x => x.TourBookings)
-                    .ThenInclude(x => x.Tickets)
-                    .ThenInclude(x => x.TicketType)
-                    .AsSingleQuery()
-                    .Where(t => tourId.Contains(t.TourId))
-                    .ToListAsync();
+            var tourSchedules = await dbContext.TourSchedules.Where(t => tourId.Contains(t.TourId)).ToListAsync();
+
+            // First, because every request locks the tickets of a schedule before anything else
+            await cancellation.CancelSchedulesAsync(tourSchedules.Select(t => t.Id).ToList(), null, default);
 
             foreach (var tourSchedule in tourSchedules)
             {
                 tourSchedule.IsDeleted = true;
-            }
-
-            var tourScheduleId = tourSchedules.Select(t => t.Id).ToList();
-            var tourBookings = await dbContext.TourBookings.Where(t => tourScheduleId.Contains(t.TourScheduleId))
-                .ToListAsync();
-            foreach (var tourBooking in tourBookings)
-            {
-                tourBooking.Cancel();
-                var payment = await dbContext.Payments
-                    .FirstOrDefaultAsync(p => p.BookingId == tourBooking.Id);
-
-                if (payment != null)
-                {
-                    await publisher.Publish(
-                        new PaymentRefunded(payment.NetCost, tourBooking.UserId, tourBooking.Code));
-
-                    payment.Refund();
-                }
             }
         }
 

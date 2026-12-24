@@ -49,6 +49,10 @@ public class DtpDbContext(DbContextOptions<DtpDbContext> options, IMediator medi
     public virtual DbSet<Voucher> Voucher { get; set; }
     public virtual DbSet<ExternalTransaction> ExternalTransaction { get; set; }
     public virtual DbSet<SystemSetting> SystemSetting { get; set; }
+    public virtual DbSet<Settlement> Settlements { get; set; }
+    public virtual DbSet<PaymentReceipt> PaymentReceipts { get; set; }
+
+    private readonly List<INotification> _pendingEvents = new();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -62,10 +66,31 @@ public class DtpDbContext(DbContextOptions<DtpDbContext> options, IMediator medi
         base.OnConfiguring(optionsBuilder);
     }
     
+    /// <summary>
+    /// Domain events send emails and notifications, so inside a transaction they wait until <see cref="UnitOfWork"/>
+    /// committed it. Nobody should be told about something that was rolled back.
+    /// </summary>
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        await mediator.DispatchDomainEventsAsync(this);
+        var domainEvents = this.TakeDomainEvents();
+        var result = await base.SaveChangesAsync(cancellationToken);
 
-        return await base.SaveChangesAsync(cancellationToken);
+        if (Database.CurrentTransaction is not null)
+        {
+            _pendingEvents.AddRange(domainEvents);
+            return result;
+        }
+
+        foreach (var domainEvent in domainEvents)
+            await mediator.Publish(domainEvent, cancellationToken);
+
+        return result;
+    }
+
+    internal IReadOnlyList<INotification> TakePendingEvents()
+    {
+        var events = _pendingEvents.ToList();
+        _pendingEvents.Clear();
+        return events;
     }
 }

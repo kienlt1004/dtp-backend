@@ -6,7 +6,7 @@ namespace Infrastructure.Common.Extensions;
 
 public static class MediatrExtension
 {
-    public static async Task DispatchDomainEventsAsync(this IMediator mediator, DtpDbContext ctx)
+    public static List<INotification> TakeDomainEvents(this DtpDbContext ctx)
     {
         var domainEntities = ctx.ChangeTracker
             .Entries<Entity>()
@@ -20,7 +20,6 @@ public static class MediatrExtension
 
         entityEntries.ForEach(entity => entity.Entity.ClearDomainEvents());
 
-        foreach (var domainEvent in domainEvents)
-            await mediator.Publish(domainEvent);
+        return domainEvents;
     }
 }

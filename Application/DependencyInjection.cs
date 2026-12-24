@@ -1,6 +1,8 @@
 ﻿using System.Reflection;
 using System.Security.Authentication;
 using Application.Common;
+using Application.Features.Payment;
+using Application.Features.Wallet;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +19,9 @@ public static class DependencyInjection
             cfg.AddOpenBehavior(typeof(ConfirmUrlBehavior<,>));
         });
         
+        services.AddScoped<WalletLedger>();
+        services.AddScoped<BookingCancellation>();
+
         var mqConnection = configuration.GetSection("Environment:RabbitMQ");
         var mqHost = mqConnection["Host"] ?? string.Empty;
         var mqUseSsl = mqConnection.GetValue<bool?>("UseSsl") ?? false;

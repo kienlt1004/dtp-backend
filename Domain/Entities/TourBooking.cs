@@ -9,7 +9,7 @@ namespace Domain.Entities;
 public partial class TourBooking : Entity
 {
     public string UserId { get; private set; }
-    public string Code { get; init; }
+    public string Code { get; private set; }
 
     public long RefCode { get; private set; }
     public string Name { get; private set; }
@@ -49,9 +49,7 @@ public partial class TourBooking : Entity
     public TourBooking(string userId, Guid tourScheduleId, TourSchedule tourSchedule, string name, string phoneNumber,
         string email)
     {
-        Code = (userId.Substring(0, 6)
-                + tourScheduleId.ToString("N").Substring(0, 6)).Random();
-        RefCode = Code.ToLong();
+        RenewCode();
         UserId = userId;
         TourScheduleId = tourScheduleId;
         Status = BookingStatus.Submitted;
@@ -61,11 +59,18 @@ public partial class TourBooking : Entity
         Email = email;
     }
 
+    /// <summary>Use it before the first save, when another booking already has the code.</summary>
+    public void RenewCode()
+    {
+        Code = StringExtensions.GenerateOrderCode();
+        RefCode = Code.ToLong();
+    }
+
     public void ApplyVoucher(Voucher voucher)
     {
         if (!voucher.IsValid())
         {
-            throw new BusinessException("Invalid voucher");
+            throw new BadRequestException("The voucher has expired or has no uses left");
         }
 
         VoucherCode = voucher.Code;
@@ -79,13 +84,14 @@ public partial class TourBooking : Entity
             throw new AggregateException("Tour schedule is already started");
         }
 
-        if (!TourSchedule.HasAvailableTicket(quantity, ticketTypeId))
+        var existedTicket = _tickets.SingleOrDefault(x => x.TourBookingId == Id
+                                                          && x.TicketTypeId == ticketTypeId);
+
+        if (quantity <= 0 || quantity > int.MaxValue - (existedTicket?.Quantity ?? 0)
+                          || !TourSchedule.HasAvailableTicket(quantity + (existedTicket?.Quantity ?? 0), ticketTypeId))
         {
             throw new AggregateException("Ticket quantity is out of range");
         }
-
-        var existedTicket = _tickets.SingleOrDefault(x => x.TourBookingId == Id
-                                                          && x.TicketTypeId == ticketTypeId);
 
         if (existedTicket is not null)
         {
@@ -97,9 +103,10 @@ public partial class TourBooking : Entity
         }
     }
 
+    /// <summary>A booking that was not paid can still be cancelled after the tour started, or it would stay open forever.</summary>
     public void Cancel(string? remark = null)
     {
-        if (TourSchedule.IsStarted())
+        if (TourSchedule.IsStarted() && Status is BookingStatus.Paid or BookingStatus.Completed)
         {
             throw new AggregateException("Tour schedule is already started");
         }
@@ -128,6 +135,17 @@ public partial class TourBooking : Entity
         Status = BookingStatus.AwaitingPayment;
     }
     
+    /// <summary>No payment link could be created, so the customer may try again.</summary>
+    public void PaymentNotStarted()
+    {
+        if (Status != BookingStatus.AwaitingPayment)
+        {
+            throw new AggregateException($"Can't reopen this tour booking. Status: {Status}.");
+        }
+
+        Status = BookingStatus.Submitted;
+    }
+
     public void Complete(string? remark = null)
     {
         if (Status != BookingStatus.Paid)
@@ -137,7 +155,6 @@ public partial class TourBooking : Entity
 
         Status = BookingStatus.Completed;
         Remark = remark;
-        // AddDomainEvent(new OrderCompleted(TourScheduleId));
     }
 
     public void Purchase(string? remark = null)
@@ -160,7 +177,7 @@ public partial class TourBooking : Entity
 
     public bool IsOverdue()
     {
-        return CreatedAt.AddHours(1) > DateTime.Now;
+        return OverBookingTime() <= DateTime.Now;
     }
     
     private void AddOrderPaidDomainEvent()
@@ -207,10 +224,6 @@ public partial class TourBooking : Entity
         };
         
         AddDomainEvent(orderPaid);
-    }
-    public void ToCompleted()
-    {      
-        Status = BookingStatus.Completed;
     }
     public bool CanRatting()
     {

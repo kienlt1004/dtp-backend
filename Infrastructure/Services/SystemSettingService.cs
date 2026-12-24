@@ -1,52 +1,37 @@
-using System.Text.Json;
 using Application.Contracts.Caching;
 using Domain.DataModel;
 using Infrastructure.Contexts;
 using Microsoft.EntityFrameworkCore;
-using StackExchange.Redis;
 
 namespace Infrastructure.Services;
 
-public class SystemSettingService(IConnectionMultiplexer redis, DtpDbContext dbContext) : ISystemSettingService
+/// <summary>
+/// Always reads the database. The values decide about money and are only needed when an order is cancelled, so a cache
+/// would save nothing and could be out of date.
+/// </summary>
+public class SystemSettingService(DtpDbContext dbContext) : ISystemSettingService
 {
-    private const string RedisPrefix = "SystemSetting:";
-    private readonly IDatabase _redis = redis.GetDatabase();
+    private const int MaxDays = 3650;
 
-    public async Task LoadAllSettingsToCacheAsync()
+    public async Task<long> GetValueAsync(SettingKey key)
     {
-        var settings = await dbContext.SystemSetting.ToListAsync();
-        foreach (var setting in settings)
-        {
-            string key = $"{RedisPrefix}{setting.SettingKey}";
-            string json = JsonSerializer.Serialize(setting);
-            await _redis.StringSetAsync(key, json);
-        }
+        var setting = await dbContext.SystemSetting
+            .AsNoTracking()
+            .OrderBy(x => x.Id)
+            .FirstOrDefaultAsync(x => x.SettingKey == key);
+
+        return setting?.SettingValue ?? SystemSetting.DefaultValue(key);
     }
 
-    public async Task<SystemSetting?> GetSettingAsync(SettingKey key)
+    public async Task<bool> UpdateValueAsync(Guid id, long value)
     {
-        string redisKey = $"{RedisPrefix}{key}";
-        var cached = await _redis.StringGetAsync(redisKey);
-        if (cached.HasValue)
-        {
-            return JsonSerializer.Deserialize<SystemSetting>(cached!);
-        }
+        var setting = await dbContext.SystemSetting.FirstOrDefaultAsync(x => x.Id == id);
+        if (setting is null || value < 0 || value > MaxValue(setting.SettingKey)) return false;
 
-        // Fallback to DB if not in Redis
-        var setting = await dbContext.SystemSetting.FirstOrDefaultAsync(s => s.SettingKey == key);
-        if (setting != null)
-        {
-            await _redis.StringSetAsync(redisKey, JsonSerializer.Serialize(setting));
-        }
-
-        return setting;
+        setting.SettingValue = value;
+        await dbContext.SaveChangesAsync();
+        return true;
     }
 
-    public async Task UpdateSettingAsync(SystemSetting setting)
-    {
-        
-
-        string key = $"{RedisPrefix}{setting.SettingKey}";
-        await _redis.StringSetAsync(key, JsonSerializer.Serialize(setting));
-    }
+    private static int MaxValue(SettingKey key) => key == SettingKey.CancelFee ? 100 : MaxDays;
 }

@@ -22,7 +22,7 @@ public record TourTemplateResponse : AuditResponse
 
     public decimal OnlyFromCost { get; set; }
     
-    public double CommissionRate { get; set; } = 0.1;
+    public double CommissionRate { get; set; } = Domain.Entities.Company.DefaultCommissionRate;
 
     public LocationFirstDestination? FirstDestination { get; set; }
 

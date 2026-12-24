@@ -14,8 +14,8 @@ public class VoucherRepository(DtpDbContext context) : IVoucherRepository
             .Select(v => new
             {
                 Voucher = v,
-                Used = context.TourBookings.Count(b => b.VoucherCode == v.Code && b.Status == BookingStatus.Paid)
-            }).FirstOrDefaultAsync(x=> x.Voucher.Code == code);
+                Used = context.TourBookings.Count(b => b.VoucherCode == v.Code && b.Status != BookingStatus.Cancelled)
+            }).FirstOrDefaultAsync(x=> x.Voucher.Code == code && !x.Voucher.IsDeleted);
 
         if (result is not null)
         {
