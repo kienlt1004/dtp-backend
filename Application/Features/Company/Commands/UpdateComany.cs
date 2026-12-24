@@ -57,7 +57,7 @@ public class UpdateCompanyCommandHandler(ICompanyRepository companyRepository, I
 {
     public async Task<ApiResponse<bool>> Handle(UpdateCompanyCommand request, CancellationToken cancellationToken)
     {
-        var company = await companyRepository.GetCompanyAsync(request.Id);
+        var company = await companyRepository.LockCompanyAsync(request.Id, cancellationToken);
 
         if (company == null)
         {

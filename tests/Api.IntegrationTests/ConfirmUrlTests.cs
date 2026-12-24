@@ -110,6 +110,7 @@ public class ConfirmUrlTests(ApiFixture fixture)
         await AssertRejectedAsync(anonymous, "POST", "/api/authentication/register", newUser);
         await AssertRejectedAsync(admin, "POST", "/api/user", newUser);
         await AssertRejectedAsync(admin, "PUT", "/api/company/grant", new { companyId, confirmUrl });
+        await AssertRejectedAsync(admin, "PUT", "/api/company/grant", new { companyId, confirmUrl, accept = false, reason = "Reason" });
         await AssertRejectedAsync(self, "PUT", "/api/user", new
         {
             id = user.Id, userName = user.UserName, name = "Changed", email = newUser.email, phoneNumber = "0912345678",

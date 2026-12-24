@@ -48,6 +48,10 @@ public class UnitOfWork(DtpDbContext context, ILogger<UnitOfWork> logger) : IUni
         _afterCommit.Add(action);
     }
 
+    public Task LockCompanyAsync(Guid companyId, CancellationToken cancellationToken = default) =>
+        LockAsync<Company>($"SELECT * FROM `Companies` WHERE `Id` = {companyId} FOR UPDATE",
+            (x, y) => x.Id == y.Id, cancellationToken);
+
     public async Task LockScheduleTicketsAsync(IEnumerable<Guid> scheduleIds, CancellationToken cancellationToken = default)
     {
         foreach (var id in InLockOrder(scheduleIds))
@@ -109,7 +113,9 @@ public class UnitOfWork(DtpDbContext context, ILogger<UnitOfWork> logger) : IUni
     {
         EnsureTransaction();
 
-        var rows = await context.Set<T>().FromSqlInterpolated(sql).AsNoTracking().ToListAsync(cancellationToken);
+        // A query filter would wrap the statement into another one
+        var rows = await context.Set<T>().FromSqlInterpolated(sql).IgnoreQueryFilters().AsNoTracking()
+            .ToListAsync(cancellationToken);
         var tracked = context.ChangeTracker.Entries<T>().ToList();
         var result = new List<T>();
         foreach (var row in rows)

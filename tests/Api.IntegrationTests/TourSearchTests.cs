@@ -119,7 +119,7 @@ public class TourSearchTests(ApiFixture fixture) : IAsyncLifetime
             await db.Tours.Where(x => x.Id == deletedTour.TourId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDeleted, true));
             await db.TourSchedules.Where(x => x.TourId == deletedSchedule.TourId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDeleted, true));
             await db.TourScheduleTicket.Where(x => x.TourScheduleId == deletedTicket.ScheduleId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDeleted, true));
-            await db.Companies.Where(x => x.Id == unlicensed).ExecuteUpdateAsync(s => s.SetProperty(x => x.Licensed, false));
+            await db.Companies.Where(x => x.Id == unlicensed).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, CompanyStatus.Pending));
             await db.Companies.Where(x => x.Id == deletedCompany).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDeleted, true));
         });
 
@@ -448,7 +448,7 @@ public class TourSearchTests(ApiFixture fixture) : IAsyncLifetime
             await db.SaveChangesAsync();
             await db.Destinations.Where(x => x.Name == $"Deleted{id}").ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDeleted, true));
             await db.Tours.Where(x => x.Id == deletedTour.TourId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDeleted, true));
-            await db.Companies.Where(x => x.Id == unlicensed).ExecuteUpdateAsync(s => s.SetProperty(x => x.Licensed, false));
+            await db.Companies.Where(x => x.Id == unlicensed).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, CompanyStatus.Pending));
             await db.Companies.Where(x => x.Id == deletedCompany).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDeleted, true));
         });
 
@@ -482,12 +482,12 @@ public class TourSearchTests(ApiFixture fixture) : IAsyncLifetime
         Assert.Contains(_category.Name, await _client.GetStringAsync("/api/tour/filters"));
 
         await fixture.ExecuteDbAsync(db => db.Companies.Where(x => x.Id == _companyId)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Licensed, false)));
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, CompanyStatus.Pending)));
         Assert.DoesNotContain(_category.Name, await _client.GetStringAsync("/api/tour/filters"));
 
         await fixture.ExecuteDbAsync(async db =>
         {
-            await db.Companies.Where(x => x.Id == _companyId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Licensed, true));
+            await db.Companies.Where(x => x.Id == _companyId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, CompanyStatus.Approved));
             await db.Tours.Where(x => x.Id == tour.TourId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDeleted, true));
         });
         Assert.DoesNotContain(_category.Name, await _client.GetStringAsync("/api/tour/filters"));

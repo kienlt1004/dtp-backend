@@ -154,7 +154,7 @@ public class ApiFixture : IAsyncLifetime
     {
         var name = $"company{Guid.NewGuid():N}";
         var company = new Company(name, $"{name}@example.test", "0912345678", name[..20], "1 Test Street", 10);
-        company.AcceptLicense();
+        company.AcceptLicense(null, DateTimeOffset.UtcNow);
 
         await ExecuteDbAsync(async db =>
         {

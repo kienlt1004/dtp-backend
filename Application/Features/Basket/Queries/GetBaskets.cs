@@ -1,5 +1,6 @@
 ﻿using Application.Contracts;
 using Application.Contracts.Persistence;
+using Application.Extensions;
 using Domain.Enum;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -55,8 +56,16 @@ public class BasketHandler(
         
         var tourSchedules = await repository.GetTourSchedulesByRange(tourScheduleIds);
         
+        var tourIds = tourSchedules.Select(x => x.TourId).ToList();
+        var openTourIds = await context.Tours.OpenForCustomers()
+            .Where(x => tourIds.Contains(x.Id))
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        
         var now = clock.GetUtcNow();
         return basket.Items.GroupBy(x => x.TourScheduleId)
+            // Deleted departures are not shown, for example those of a deleted company
+            .Where(x => tourSchedules.Any(t => t.Id == x.Key))
             .Select(x =>
             {
                 var tourSchedule = tourSchedules.Single(t => t.Id == x.Key);
@@ -65,7 +74,7 @@ public class BasketHandler(
                     TourId = tourSchedule.TourId,
                     TourName = tourSchedule.Tour.Title,
                     TourScheduleId = x.Key,
-                    IsTourScheduleAvailable = tourSchedule.IsAvailable(now),
+                    IsTourScheduleAvailable = openTourIds.Contains(tourSchedule.TourId) && tourSchedule.IsAvailable(now),
                     Tickets = x.Select(y =>
                     {
                         var tourScheduleTicket =

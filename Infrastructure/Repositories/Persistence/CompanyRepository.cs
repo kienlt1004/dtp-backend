@@ -5,6 +5,7 @@ using Application.Features.Payment;
 using Domain.Common;
 using Domain.Constants;
 using Domain.Entities;
+using Domain.Enum;
 using Domain.Extensions;
 using Infrastructure.Contexts;
 using Infrastructure.Services;
@@ -14,20 +15,26 @@ using Microsoft.EntityFrameworkCore;
 namespace Infrastructure.Repositories.Persistence;
 
 public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userManager,
-    BookingCancellation cancellation) : ICompanyRepository
+    BookingCancellation cancellation, IUnitOfWork unitOfWork) : ICompanyRepository
 {
-    public async Task<GrantedCompany> GrantCompanyAsync(Guid id)
+    public async Task<GrantedCompany> GrantCompanyAsync(Company company)
     {
-        var existCompany = await GetCompanyAsync(id, false);
-        if (existCompany is null)
-            throw new NotFoundException("Company not found.");
-
-        existCompany.AcceptLicense();
-
-        var (user, initialPassword) = await CreateUserForCompanyAsync(existCompany);
+        var (user, initialPassword) = await CreateUserForCompanyAsync(company);
         await dbContext.SaveChangesAsync();
-        return new GrantedCompany(existCompany, user, initialPassword);
+        return new GrantedCompany(company, user, initialPassword);
     }
+
+    public async Task<Company?> LockCompanyAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await unitOfWork.LockCompanyAsync(id, cancellationToken);
+        return await GetCompanyAsync(id, false);
+    }
+
+    public Task<Guid?> FindByResubmissionTokenAsync(string tokenHash) =>
+        dbContext.Companies
+            .Where(c => c.ResubmissionTokenHash == tokenHash)
+            .Select(c => (Guid?)c.Id)
+            .FirstOrDefaultAsync();
 
     private async Task<(User User, string InitialPassword)> CreateUserForCompanyAsync(Company company)
     {
@@ -61,8 +68,10 @@ public class CompanyRepository(DtpDbContext dbContext, UserManager<User> userMan
     public Task<List<CompanyDto>> GetCompaniesAsync() =>
         dbContext.Companies
             .OrderBy(c => c.Name)
-            .Select(c => new CompanyDto(c.Id, c.Name, c.Phone, c.Email, c.TaxCode, c.Address, c.Licensed,
-                c.Staffs.Count, c.Tours.Count, c.CommissionRate, c.IsDeleted))
+            .Select(c => new CompanyDto(c.Id, c.Name, c.Phone, c.Email, c.TaxCode, c.Address,
+                c.Status == CompanyStatus.Approved, c.Staffs.Count, c.Tours.Count, c.CommissionRate, c.IsDeleted,
+                c.Status, c.RejectionReason,
+                c.ReviewedAt == null ? null : VietnamTime.FromUtc(c.ReviewedAt.Value), c.ReviewedBy))
             .ToListAsync();
 
     public async Task<Company?> GetCompanyAsync(Guid id, bool noTracking) =>

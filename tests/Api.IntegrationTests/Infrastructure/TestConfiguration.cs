@@ -38,6 +38,7 @@ public static class TestConfiguration
         ["Environment:RateLimiting:Password:PermitLimit"] = "100000",
         ["Environment:RateLimiting:Refresh:PermitLimit"] = "100000",
         ["Environment:RateLimiting:CompanyRegistration:PermitLimit"] = "100000",
+        ["Environment:RateLimiting:CompanyResubmission:PermitLimit"] = "100000",
         ["Environment:RateLimiting:TourSearch:PermitLimit"] = "100000",
         ["Environment:SeedAdmin:Password"] = "",
         ["Environment:SeedOperator:Password"] = ""

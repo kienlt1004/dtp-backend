@@ -216,9 +216,6 @@ namespace Infrastructure.Migrations
                     b.Property<string>("LastModifiedBy")
                         .HasColumnType("longtext");
 
-                    b.Property<bool>("Licensed")
-                        .HasColumnType("tinyint(1)");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("longtext");
@@ -227,11 +224,35 @@ namespace Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("longtext");
 
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime?>("ResubmissionExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ResubmissionTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
                     b.Property<string>("TaxCode")
                         .IsRequired()
                         .HasColumnType("longtext");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ResubmissionTokenHash")
+                        .IsUnique();
 
                     b.ToTable("Companies");
 
@@ -247,9 +268,9 @@ namespace Infrastructure.Migrations
                             IsDeleted = false,
                             LastModified = new DateTime(2025, 5, 8, 21, 27, 52, 299, DateTimeKind.Local).AddTicks(7404),
                             LastModifiedBy = "System",
-                            Licensed = false,
                             Name = "Công ty Du lịch XYZ",
                             Phone = "0988999111",
+                            Status = 0,
                             TaxCode = "123456789"
                         },
                         new
@@ -263,9 +284,9 @@ namespace Infrastructure.Migrations
                             IsDeleted = false,
                             LastModified = new DateTime(2025, 5, 8, 21, 27, 52, 299, DateTimeKind.Local).AddTicks(7404),
                             LastModifiedBy = "System",
-                            Licensed = false,
                             Name = "Du lịch Sài Gòn Travel",
                             Phone = "0909222333",
+                            Status = 0,
                             TaxCode = "987654321"
                         },
                         new
@@ -279,9 +300,9 @@ namespace Infrastructure.Migrations
                             IsDeleted = false,
                             LastModified = new DateTime(2025, 5, 8, 21, 27, 52, 299, DateTimeKind.Local).AddTicks(7404),
                             LastModifiedBy = "System",
-                            Licensed = false,
                             Name = "Khám phá Việt Nam",
                             Phone = "0912345678",
+                            Status = 0,
                             TaxCode = "1122334455"
                         });
                 });

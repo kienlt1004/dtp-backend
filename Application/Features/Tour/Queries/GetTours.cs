@@ -48,7 +48,9 @@ public class GetToursHandler(IDtpDbContext context) : IRequestHandler<GetTours, 
 {
     public Task<IQueryable<TourTemplateResponse>> Handle(GetTours request, CancellationToken cancellationToken)
     {
+        // A tour can be opened again after its company was deleted. Without the company the whole list would fail
         var tours = context.Tours.IsDeleted(false)
+            .Where(tour => !tour.Company.IsDeleted)
             .Include(tour => tour.Company)
             .Include(tour => tour.TourSchedules)
             .Include(tour => tour.Ratings)

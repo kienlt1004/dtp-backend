@@ -4,6 +4,7 @@ using Application.Features.Company.Commands;
 using Application.Features.Company.Queries;
 using Application.Features.Tour.Queries;
 using Domain.Constants;
+using Domain.Enum;
 using Infrastructure.Contexts;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -20,9 +21,9 @@ public class CompanyController(IMediator mediator) : BaseController
     [HttpGet]
     [Authorize(Policy = ApplicationConst.AdminPermission)]
     [EnableQuery]
-    public async Task<IActionResult> Get()
+    public async Task<IActionResult> Get([FromQuery] CompanyStatus? status)
     {
-        var response = await mediator.Send(new GetCompaniesQuery());
+        var response = await mediator.Send(new GetCompaniesQuery(status));
         return ReturnList(response);
     }
     
@@ -36,6 +37,15 @@ public class CompanyController(IMediator mediator) : BaseController
     [HttpPost]
     [EnableRateLimiting(RateLimitPolicies.CompanyRegistration)]
     public async Task<IActionResult> Create([FromBody] CreateCompanyCommand command)
+    {
+        var response = await mediator.Send(command);
+        return HandleServiceResult(response);
+    }
+
+    /// <summary>For a rejected company, with the token from the link in the rejection email.</summary>
+    [HttpPost("resubmit")]
+    [EnableRateLimiting(RateLimitPolicies.CompanyResubmission)]
+    public async Task<IActionResult> Resubmit([FromBody] ResubmitCompanyCommand command)
     {
         var response = await mediator.Send(command);
         return HandleServiceResult(response);

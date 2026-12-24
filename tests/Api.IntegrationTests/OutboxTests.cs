@@ -223,6 +223,7 @@ public class OutboxTests(ApiFixture fixture)
         object[] messages =
         [
             new UserCreated("Tên", "a@example.test", "user", "Pass\"word1", "Company", "https://client.test/?a=1&b=%2F"),
+            new CompanyRejected("Công ty", "a@example.test", "Lý do", "https://client.test/?confirmationToken=x", new DateTime(2026, 12, 24)),
             new UserAuthenticated("Name", "user", "a@example.test"),
             new OrderPaidIntegrationEvent
             {

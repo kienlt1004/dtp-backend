@@ -15,6 +15,7 @@ public static class RateLimitPolicies
     public const string Password = "Password";
     public const string Refresh = "Refresh";
     public const string CompanyRegistration = "CompanyRegistration";
+    public const string CompanyResubmission = "CompanyResubmission";
     public const string TourSearch = "TourSearch";
 }
 
@@ -32,6 +33,7 @@ public static class RateLimitingExtensions
         [RateLimitPolicies.Password] = new(10, 600),
         [RateLimitPolicies.Refresh] = new(60, 60),
         [RateLimitPolicies.CompanyRegistration] = new(5, 3600),
+        [RateLimitPolicies.CompanyResubmission] = new(10, 3600),
         [RateLimitPolicies.TourSearch] = new(300, 60)
     };
 

@@ -35,8 +35,9 @@ public class GetCompanyQueryHandler : IRequestHandler<GetCompanyQuery, ApiRespon
             return ApiResponse<CompanyDetailDto>.Failure("Company not found", 404);
         }
 
-        // The endpoint is public, but staff details are only for admins and members of the company
-        if (!_userContextService.CanAccessCompany(result.Id))
+        // The endpoint is public, but staff details and the review are only for admins and members of the company
+        var isInsider = _userContextService.CanAccessCompany(result.Id);
+        if (!isInsider)
         {
             result.Staffs.Clear();
         }
@@ -48,6 +49,6 @@ public class GetCompanyQueryHandler : IRequestHandler<GetCompanyQuery, ApiRespon
             staffRoles[staff.Id] = roles.FirstOrDefault();
         }
 
-        return ApiResponse<CompanyDetailDto>.SuccessResult(result.MapToCompanyDetailDto(staffRoles));
+        return ApiResponse<CompanyDetailDto>.SuccessResult(result.MapToCompanyDetailDto(staffRoles, isInsider));
     }
 }
