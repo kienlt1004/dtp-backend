@@ -63,7 +63,7 @@ public class RequestTransactionTests(ApiFixture fixture)
 
     private class FailingOrderJobService : IOrderJobService
     {
-        public void ScheduleCancelOrder(Guid bookingId) => throw new InvalidOperationException("Hangfire is down");
+        public string ScheduleCancelOrder(Guid bookingId) => throw new InvalidOperationException("Hangfire is down");
         public Task CancelOrder(Guid bookingId) => Task.CompletedTask;
         public void PaidCheck(string? jobId) { }
         public Task MarkToursAsCompleted() => Task.CompletedTask;

@@ -4,21 +4,6 @@ namespace Application.Features.Company.Mapping;
 
 public static class CompanyMappingExtensions
 {
-    public static CompanyDto MapToCompanyDto(this Domain.Entities.Company entity) =>
-        new(
-            entity.Id,
-            entity.Name,
-            entity.Phone,
-            entity.Email,
-            entity.TaxCode,
-            entity.Address,
-            entity.Licensed,
-            entity.StaffCount(),
-            entity.TourCount(),
-            entity.CommissionRate,
-            entity.IsDeleted
-        );
-
     public static CompanyDetailDto MapToCompanyDetailDto(this Domain.Entities.Company entity,
         Dictionary<string, string> staffRoles) =>
         new(

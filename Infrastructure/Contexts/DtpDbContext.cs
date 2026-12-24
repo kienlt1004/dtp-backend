@@ -6,13 +6,14 @@ using Domain.ValueObject;
 using Infrastructure.Common.Extensions;
 using Infrastructure.Repositories.MessageBroker;
 using MediatR;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Contexts;
 
 public class DtpDbContext(DbContextOptions<DtpDbContext> options, IMediator mediator, IUserContextService userContext, AuditableEntityInterceptor auditInterceptor)
-    : IdentityDbContext<User>(options), IDtpDbContext
+    : IdentityDbContext<User>(options), IDtpDbContext, IDataProtectionKeyContext
 {
     public virtual DbSet<Company> Companies { get; set; }
 
@@ -53,6 +54,7 @@ public class DtpDbContext(DbContextOptions<DtpDbContext> options, IMediator medi
     public virtual DbSet<Settlement> Settlements { get; set; }
     public virtual DbSet<PaymentReceipt> PaymentReceipts { get; set; }
     public virtual DbSet<OutboxMessage> OutboxMessages { get; set; }
+    public virtual DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

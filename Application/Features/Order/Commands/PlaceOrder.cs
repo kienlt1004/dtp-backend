@@ -86,7 +86,9 @@ public class PlaceOrderCommandHandler(
         context.TourBookings.Add(booking);
         await context.SaveChangesAsync(cancellationToken: cancellationToken);
         await publisher.Publish(new OrderSubmittedEvent(userId, request.TourScheduleId), cancellationToken);
-        backgroundJob.ScheduleCancelOrder(booking.Id);
+        // After a rollback the job stays, but finds no booking
+        booking.ExpiresWith(backgroundJob.ScheduleCancelOrder(booking.Id));
+        await context.SaveChangesAsync(cancellationToken);
 
         return booking;
     }

@@ -39,6 +39,9 @@ public partial class TourBooking : Entity
 
     public string? Remark { get; private set; }
 
+    /// <summary>The Hangfire job that cancels this booking when it is not paid in time.</summary>
+    public string? CancellationJobId { get; private set; }
+
     public virtual TourSchedule TourSchedule { get; set; } = null!;
 
     public virtual Rating? Rating { get; set; } = null!;
@@ -65,6 +68,8 @@ public partial class TourBooking : Entity
         Code = StringExtensions.GenerateOrderCode();
         RefCode = Code.ToLong();
     }
+
+    public void ExpiresWith(string cancellationJobId) => CancellationJobId = cancellationJobId;
 
     public void ApplyVoucher(Voucher voucher, DateTimeOffset now)
     {

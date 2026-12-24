@@ -32,16 +32,13 @@ public record GetTransactionDetails(Guid Id) : IRequest<Option<TransactionDetail
 public class GetTransactionDetailsHandler(IDtpDbContext context, IUserContextService service)
     : IRequestHandler<GetTransactionDetails, Option<TransactionDetailResponse>>
 {
-    public Task<Option<TransactionDetailResponse>> Handle(GetTransactionDetails request,
+    public async Task<Option<TransactionDetailResponse>> Handle(GetTransactionDetails request,
         CancellationToken cancellationToken)
     {
         var userId = service.GetCurrentUserId()!;
-        var transaction = context.Wallets
-            .Include(x => x.Transactions)
-            .AsSplitQuery()
-            .AsSplitQuery()
-            .First(w => w.UserId == userId)
-            .Transactions.Select(t => new TransactionDetailResponse
+        var transaction = await context.Transactions
+            .Where(t => t.Id == request.Id && t.Wallet.UserId == userId)
+            .Select(t => new TransactionDetailResponse
             {
                 TransactionId = t.Id,
                 TransactionCode = t.TransactionCode,
@@ -53,10 +50,10 @@ public class GetTransactionDetailsHandler(IDtpDbContext context, IUserContextSer
                 Type = t.Type,
                 CreatedAt = t.CreatedAt
             })
-            .SingleOrDefault(x => x.TransactionId == request.Id);
+            .SingleOrDefaultAsync(cancellationToken);
 
-        return Task.FromResult(transaction is null
+        return transaction is null
             ? Option.None
-            : Option.Some(transaction));
+            : Option.Some(transaction);
     }
 }

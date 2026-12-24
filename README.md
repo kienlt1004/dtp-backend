@@ -132,7 +132,8 @@ the file the API works normally and logs a warning for each skipped notification
 **Messages.** `Environment__Outbox__EncryptionKey` is required: 32 bytes in Base64, for example from
 `openssl rand -base64 32`. All API instances need the same key. **Messages that wait to be sent cannot be read with another
 key**, so change it only when no row of `OutboxMessages` has an empty `SentAt`. `Environment__Outbox__RetrySeconds` (5) and
-`Environment__Outbox__RetentionDays` (7) are optional. See [Messages](#messages).
+`Environment__Outbox__RetentionDays` (7) are optional. See [Messages](#messages). The same key protects the
+[keys for links in emails](#keys-for-links-in-emails).
 
 **Hangfire dashboard.** `/hangfire` needs the access token of an admin in the `Authorization` header. Browsers do not send
 that header by themselves, so use an extension or a proxy that adds it.
@@ -156,6 +157,13 @@ Docker must be running. The tests start their own MySQL, Redis and RabbitMQ cont
 ```sh
 dotnet test dtp-backend.sln
 ```
+
+**Benchmark.** It is skipped unless `DTP_BENCHMARK` names a file for the results. It fills the test database with 30,000
+bookings and measures the most important `GET` requests, which takes a few minutes.
+```sh
+DTP_BENCHMARK=/tmp/result.md dotnet test dtp-backend.sln --filter FullyQualifiedName~PerformanceBenchmark
+```
+`DTP_BENCHMARK_EXPLAIN=1` adds the plan of every query, `DTP_BENCHMARK_INDEXES=1` compares possible indexes.
 
 ### Docker
 `compose.yaml` starts MySQL, Redis and RabbitMQ, not the API. Build the image from the repository root:
@@ -215,6 +223,25 @@ Without RabbitMQ the state is `Degraded` with `200`, because the messages wait i
 - The code expects no times from before this change. They were in the local time of the server and would have to be
   converted once.
 
+### Cache
+- `GET /api/tour` and `GET /api/tour/{id}` are cached in Redis for visitors who are not logged in. A request with an
+  `Authorization` header never reads or fills the cache. Free seats are not in these answers.
+- Every change of something they show empties the cache after its commit, see `CacheEvictionInterceptor`. The list of
+  companies for admins works the same way.
+- **The interceptor does not see `ExecuteUpdate`, `ExecuteDelete` and changes made directly in the database.** Then an old
+  answer can be shown for up to one minute, and an old company list for 10 minutes. The same is true for a change that is
+  made while Redis is down.
+- When Redis does not answer within half a second, answers come from the database and the cache pauses for 5 seconds.
+- An answer above 1 MB and a query string above 1,024 characters are not cached, and at most 64 MB are stored per minute.
+- In code: use `PublicTourCachePolicy` only for answers that depend on nothing but the URL and the data that the
+  interceptor watches, and extend its list when such an answer shows something new.
+
+### Keys for links in emails
+.NET signs the links for email confirmation and password reset with keys that it creates itself and replaces every 90
+days. They are in the table `DataProtectionKeys`, so links stay valid after a restart and work on every instance. They are
+encrypted with a key made from `Environment__Outbox__EncryptionKey`. After changing that setting, the API creates new keys,
+and links that were sent before stop working.
+
 ## Bookings and money
 - **The platform wallet** is the wallet of the seeded account `dtpAdmin`. Payments go into it, refunds and payouts come out
   of it. Do not withdraw from it by hand: without enough money, refunds are refused and payouts wait.
@@ -246,6 +273,15 @@ Emails and similar work are done by other services, which get messages through R
 
 ## API changes for clients
 Routes and response formats stayed the same.
+
+### Lists and reports
+- **`$top`** can be at most 10,000, more gives `400`. Lists without `$top` are still complete.
+- **`GET /api/user/all`** and **`GET /api/wallet/transaction`** are filtered and sorted by the database. Text filters there
+  no longer distinguish upper and lower case, as in the other lists. Without `$orderby` the order is not defined.
+- **`GET /api/wallet/transaction`** returns an empty list for a user without a wallet, and the details give `404`. Both used
+  to fail.
+- **Income reports**: `topTours` of the admin counts only paid and completed bookings, as the one of operators does.
+  `totalCost` in `newestBookings` is the price of the booking. It used to be 0, or negative with a voucher.
 
 ### Status codes
 | Status | Meaning |

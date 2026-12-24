@@ -1,6 +1,7 @@
 using Application.Contracts;
 using Application.Contracts.Persistence;
 using Application.Extensions;
+using Application.Features.Users.Queries;
 using Domain.Common;
 using Domain.Constants;
 using Domain.Entities;
@@ -24,22 +25,30 @@ public class UserRepository(
         return await SaveChangesIfNeededAsync();
     }
 
-    public async Task<IEnumerable<User>> GetAllAsync()
+    public IQueryable<UserDto> GetVisibleUsers()
     {
-        IQueryable<User> query = dtpDbContext.Users
-            .AsSplitQuery()
-            .Include(x => x.Company)
-            .Include(x => x.Wallet)
-            .AsNoTracking();
+        IQueryable<User> users = dtpDbContext.Users;
+        var roles = dtpDbContext.UserRoles.Join(dtpDbContext.Roles, x => x.RoleId, x => x.Id,
+            (userRole, role) => new { userRole.UserId, role.Name });
 
-        if (userContextService.IsAdminRole()) return await query.ToListAsync();
-        
-        var currentCompanyId = userContextService.GetCompanyId();
-        if (currentCompanyId is null) return [];
+        if (!userContextService.IsAdminRole())
+        {
+            var currentCompanyId = userContextService.GetCompanyId();
+            if (currentCompanyId is null) return Enumerable.Empty<UserDto>().AsQueryable();
 
-        var users = await query.ToListAsync();
-        return users.Where(user => user.CompanyId == currentCompanyId &&
-                                   userManager.IsInRoleAsync(user, ApplicationRole.MANAGER).Result);
+            users = users.Where(user => user.CompanyId == currentCompanyId
+                                        && roles.Any(role => role.UserId == user.Id && role.Name == ApplicationRole.MANAGER));
+        }
+
+        return users.Select(user => new UserDto
+        {
+            Id = user.Id,
+            UserName = user.UserName ?? "N/A",
+            Email = user.Email ?? "N/A",
+            CompanyName = user.Company!.Name ?? "N/A",
+            RoleName = roles.Where(role => role.UserId == user.Id).Select(role => role.Name).FirstOrDefault()!,
+            IsActive = user.IsActive
+        });
     }
 
     public async Task<User?> GetUserDetailAsync(string userId, bool noTracking) =>

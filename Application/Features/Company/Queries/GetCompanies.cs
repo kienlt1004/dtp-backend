@@ -1,7 +1,6 @@
 using Application.Common;
 using Application.Contracts.Caching;
 using Application.Contracts.Persistence;
-using Application.Features.Company.Mapping;
 using MediatR;
 
 namespace Application.Features.Company.Queries;
@@ -14,17 +13,15 @@ public class GetCompaniesQueryHandler(ICompanyRepository companyRepository, IRed
     public async Task<ApiResponse<IQueryable<CompanyDto>>> Handle(GetCompaniesQuery request,
         CancellationToken cancellationToken)
     {
-        const string cacheKey = "GetAllCompanies";
-        var cachedCompanyList = await redisCache.GetDataAsync<List<CompanyDto>>(cacheKey);
+        var cachedCompanyList = await redisCache.GetDataAsync<List<CompanyDto>>(CacheNames.Companies);
         if (cachedCompanyList != null)
         {
             return ApiResponse<IQueryable<CompanyDto>>.SuccessResult(cachedCompanyList.AsQueryable());
         }
         
-        var companies = await companyRepository.GetCompaniesAsync();
-        var companyDtos = companies.Select(x => x.MapToCompanyDto()).ToList();
+        var companyDtos = await companyRepository.GetCompaniesAsync();
         
-        await redisCache.SetDataAsync(cacheKey, companyDtos, TimeSpan.FromMinutes(10));
+        await redisCache.SetDataAsync(CacheNames.Companies, companyDtos, TimeSpan.FromMinutes(10));
         return ApiResponse<IQueryable<CompanyDto>>.SuccessResult(companyDtos.AsQueryable());
     }
 }

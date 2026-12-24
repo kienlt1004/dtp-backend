@@ -44,6 +44,7 @@ public class ApiFixture : IAsyncLifetime
     public RecordingCloudinaryService Cloudinary => Factory.Cloudinary;
     public RecordingPaymentGateway Payments => Factory.Payments;
     public TestClock Clock => Factory.Clock;
+    public QueryRecorder Queries => Factory.Queries;
     public Dictionary<string, string> Settings { get; private set; } = null!;
     public string AdminPassword { get; } = TestConfiguration.RandomPassword();
 

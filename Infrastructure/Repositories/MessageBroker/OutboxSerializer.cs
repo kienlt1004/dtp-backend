@@ -1,7 +1,7 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Application.Messaging;
+using Infrastructure.Common;
 using Infrastructure.Common.Settings;
 using Microsoft.Extensions.Options;
 
@@ -14,9 +14,6 @@ namespace Infrastructure.Repositories.MessageBroker;
 /// </summary>
 public class OutboxSerializer(IOptions<OutboxSettings> settings)
 {
-    private static readonly int NonceSize = AesGcm.NonceByteSizes.MaxSize;
-    private static readonly int TagSize = AesGcm.TagByteSizes.MaxSize;
-
     private readonly byte[] _key = Convert.FromBase64String(settings.Value.EncryptionKey);
 
     public OutboxMessage Serialize(object message)
@@ -27,12 +24,7 @@ public class OutboxSerializer(IOptions<OutboxSettings> settings)
         if (FindType(typeName) != type) throw new ArgumentException($"{typeName} is not a message of this application.");
 
         var plaintext = JsonSerializer.SerializeToUtf8Bytes(message, type);
-        var payload = new byte[NonceSize + TagSize + plaintext.Length];
-        var nonce = payload.AsSpan(0, NonceSize);
-        RandomNumberGenerator.Fill(nonce);
-        using var aes = new AesGcm(_key, TagSize);
-        aes.Encrypt(nonce, plaintext, payload.AsSpan(NonceSize + TagSize), payload.AsSpan(NonceSize, TagSize),
-            AssociatedData(id, typeName));
+        var payload = AuthenticatedEncryption.Encrypt(_key, plaintext, AssociatedData(id, typeName));
 
         return new OutboxMessage(id, typeName, payload, DateTime.UtcNow);
     }
@@ -40,11 +32,7 @@ public class OutboxSerializer(IOptions<OutboxSettings> settings)
     public object Deserialize(OutboxMessage message)
     {
         var type = FindType(message.Type) ?? throw new InvalidOperationException($"{message.Type} does not exist.");
-        var payload = message.Payload.AsSpan();
-        var plaintext = new byte[payload.Length - NonceSize - TagSize];
-        using var aes = new AesGcm(_key, TagSize);
-        aes.Decrypt(payload[..NonceSize], payload[(NonceSize + TagSize)..], payload.Slice(NonceSize, TagSize), plaintext,
-            AssociatedData(message.MessageId, message.Type));
+        var plaintext = AuthenticatedEncryption.Decrypt(_key, message.Payload, AssociatedData(message.MessageId, message.Type));
 
         return JsonSerializer.Deserialize(plaintext, type)!;
     }

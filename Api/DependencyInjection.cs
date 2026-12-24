@@ -11,6 +11,7 @@ using Application.Features.Voucher.Queries;
 using Application.Features.Wallet.Queries;
 using Domain.Common;
 using Domain.Entities;
+using Infrastructure.Services;
 using Microsoft.AspNetCore.OData;
 using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.OData.Edm;
@@ -22,6 +23,11 @@ namespace Api;
 
 public static class DependencyInjection
 {
+    /// <summary>
+    /// The highest $top a client may ask for. A list without $top is still sent completely, as clients expect.
+    /// </summary>
+    public const int MaxTop = 10_000;
+
     public static IServiceCollection AddEndpointServices(this IServiceCollection services, IConfiguration configuration)
     {
         
@@ -29,15 +35,17 @@ public static class DependencyInjection
             options =>
             {
                 options.TimeZone = VietnamTime.Zone;
-                options.EnableQueryFeatures(maxTopValue: null).AddRouteComponents(
+                options.EnableQueryFeatures(maxTopValue: MaxTop).AddRouteComponents(
                     routePrefix: "odata",
                     model: GetEdmModel()).Select().Filter().Count().OrderBy();
             });
         
-        services.AddRedisOutputCache(options =>
+        services.AddOutputCache(options =>
         {
-            options.AddBasePolicy(builder => builder.Expire(TimeSpan.FromMinutes(5)));
+            options.MaximumBodySize = PublicTourCachePolicy.MaxAnswerBytes;
+            options.AddPolicy(PublicTourCachePolicy.Name, new PublicTourCachePolicy());
         });
+        services.AddSingleton<IOutputCacheStore>(sp => sp.GetRequiredService<RedisCacheService>());
         var payOs = new PayOS(configuration["Environment:PayOs:ClientId"] ?? throw new Exception("Cannot find environment"),
             configuration["Environment:PayOs:ApiKey"] ?? throw new Exception("Cannot find environment"),
             configuration["Environment:PayOs:ChecksumKey"] ?? throw new Exception("Cannot find environment"));

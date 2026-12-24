@@ -43,6 +43,13 @@ namespace Application.Features.Tour.Queries
                 .AsNoTracking()
                 .ToListAsync(cancellationToken);
 
+            // Một truy vấn cho ảnh của tất cả rating
+            var images = (await _context.Ratings
+                    .Where(r => r.TourId == request.TourId)
+                    .Join(_context.ImageUrls, r => r.Id, i => i.RefId, (r, i) => new { i.RefId, i.Url })
+                    .ToListAsync(cancellationToken))
+                .ToLookup(i => i.RefId, i => i.Url);
+
             // Chuyển đổi sang DTO
             var ratingDtos = ratings.Select(r => new RatingDto(
                 Id: r.Id,
@@ -53,10 +60,7 @@ namespace Application.Features.Tour.Queries
                 Star: r.Star,
                 Comment: r.Comment
             // Nếu có hình ảnh, lấy danh sách URL từ ImageUrls
-                , Images: _context.ImageUrls
-                    .Where(i => i.RefId == r.Id)
-                    .Select(i => i.Url)
-                    .ToList()
+                , Images: images[r.Id].ToList()
             )).ToList();
 
             return ApiResponse<List<RatingDto>>.SuccessResult(ratingDtos, "Ratings retrieved successfully");

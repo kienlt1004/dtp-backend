@@ -1,3 +1,4 @@
+using Application.Features.Users.Queries;
 using Domain.Entities;
 
 namespace Application.Contracts.Persistence;
@@ -11,7 +12,8 @@ public interface IUserRepository
     Task<bool> IsLastActiveAdminAsync(string userId);
     Task<bool> IsEmailTakenAsync(string email, string exceptUserId);
     Task<bool> InactiveUserAsync(User user);
-    Task<IEnumerable<User>> GetAllAsync();
+    /// <summary>Everyone for admins, the managers of their own company for others. The query runs when it is read.</summary>
+    IQueryable<UserDto> GetVisibleUsers();
     Task<User?> GetUserDetailAsync(string userId, bool noTracking = true);
     Task<string> GetUserRole(string userId);
     /// <summary>

@@ -3,7 +3,6 @@ using Application.Contracts.Persistence;
 using Domain.Common;
 using Domain.Enum;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Features.Wallet.Queries;
 
@@ -31,11 +30,8 @@ public class GetTransactionHistoryHandler(IDtpDbContext context, IUserContextSer
     {
         var userId = service.GetCurrentUserId()!;
 
-        var transactions = context.Wallets
-            .Include(x => x.Transactions)
-            .AsNoTracking()
-            .AsSplitQuery()
-            .First(x => x.UserId == userId).Transactions
+        var transactions = context.Transactions
+            .Where(x => x.Wallet.UserId == userId)
             .Select(x => new TransactionResponse()
             {
                 Id = x.Id,
@@ -46,6 +42,6 @@ public class GetTransactionHistoryHandler(IDtpDbContext context, IUserContextSer
                 TransactionCode = x.TransactionCode
             });
 
-        return Task.FromResult(transactions.AsQueryable());
+        return Task.FromResult(transactions);
     }
 }

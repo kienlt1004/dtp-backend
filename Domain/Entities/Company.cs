@@ -51,8 +51,4 @@ public partial class Company : AuditEntity
     }
 
     public void AddStaff(User staff) => Staffs.Add(staff);
-
-    public int StaffCount() => Staffs.Count;
-
-    public int TourCount() => Tours.Count;
 }

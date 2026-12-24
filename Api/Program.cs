@@ -70,7 +70,7 @@ app.UseHangfireDashboard("/hangfire", new DashboardOptions
 {
     Authorization = [new AdminDashboardAuthorizationFilter()]
 });
-// app.UseOutputCache();
+app.UseOutputCache(); // after authentication, because only visitors who are not logged in get cached answers
 app.UseMiddleware<TransactionMiddleware>();
 app.MapControllers();
 app.MapHealthEndpoints();

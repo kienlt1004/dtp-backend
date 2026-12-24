@@ -14,5 +14,10 @@ public class TourBookingConfiguration : IEntityTypeConfiguration<TourBooking>
 
         // PayOS identifies the order by it
         builder.HasIndex(b => b.RefCode).IsUnique();
+        builder.Property(b => b.CancellationJobId).HasMaxLength(100);
+
+        // Every use of a voucher counts the bookings that have its code
+        builder.Property(b => b.VoucherCode).HasMaxLength(50);
+        builder.HasIndex(b => new { b.VoucherCode, b.Status });
     }
 }

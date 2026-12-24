@@ -4,6 +4,8 @@ using Application.Contracts.Job;
 using Domain.Constants;
 using Domain.Entities;
 using Domain.Enum;
+using Hangfire;
+using Hangfire.States;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -106,6 +108,28 @@ public class SeatTests(ApiFixture fixture)
         Assert.Contains((await fixture.GetBookingAsync(waiting)).RefCode, fixture.Payments.CancelledLinks);
         Assert.Equal(BookingStatus.Paid, (await fixture.GetBookingAsync(paid)).Status);
         Assert.Equal(1, await CountSoldAsync(tour));
+    }
+
+    [Fact]
+    public async Task Paying_removes_the_cancellation_job_of_that_booking_only()
+    {
+        using var client = (await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST)).Client;
+        var tour = await fixture.CreateTourAsync(await fixture.CreateCompanyAsync());
+        var open = await fixture.GetBookingAsync(await client.PlaceOrderAsync(tour));
+        var paid = await fixture.GetBookingAsync(await client.PlaceOrderAsync(tour));
+        Assert.Equal((ScheduledState.StateName, ScheduledState.StateName), (GetJobState(open), GetJobState(paid)));
+
+        await fixture.AddPendingPaymentAsync(paid.Id);
+        await fixture.PayAsync(paid.Id);
+
+        Assert.Equal((ScheduledState.StateName, DeletedState.StateName), (GetJobState(open), GetJobState(paid)));
+
+        string GetJobState(TourBooking booking)
+        {
+            using var connection = fixture.Factory.Services.GetRequiredService<JobStorage>().GetConnection();
+            Assert.Equal(booking.Id, connection.GetJobData(booking.CancellationJobId).Job.Args.Single());
+            return connection.GetStateData(booking.CancellationJobId).Name;
+        }
     }
 
     [Fact]
