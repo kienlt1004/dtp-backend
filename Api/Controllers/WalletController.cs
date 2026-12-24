@@ -1,4 +1,5 @@
 ﻿using Api.Filters;
+using Api.Middlewares;
 using Application.Features.Wallet.Commands;
 using Application.Features.Wallet.Queries;
 using Domain.Constants;
@@ -86,9 +87,31 @@ public class WalletController(IMediator mediator) : ODataController
 
     [ServiceFilter(typeof(OtpAuthorizeFilter))]
     [HttpPost("deposit")]
+    [NoRequestTransaction]
     public async Task<IActionResult> Deposit(WalletDeposit request)
     {
-        return Created();
+        var result = await mediator.Send(request);
+
+        return result.Match<ActionResult>(
+            Some: Ok,
+            None: () => NotFound($"Wallet not found."));
+    }
+
+    [HttpGet("deposit")]
+    public async Task<ActionResult<List<DepositResponse>>> GetDeposits()
+    {
+        return Ok(await mediator.Send(new GetOwnDeposits()));
+    }
+
+    /// <summary>PayOS adds the order code to the return URL.</summary>
+    [HttpGet("deposit/{orderCode:long}")]
+    public async Task<ActionResult<DepositResponse>> GetDeposit(long orderCode)
+    {
+        var result = await mediator.Send(new GetOwnDeposit(orderCode));
+
+        return result.Match<ActionResult<DepositResponse>>(
+            Some: (value) => Ok(value),
+            None: () => NotFound($"Deposit ({orderCode}) not found."));
     }
 
     [ServiceFilter(typeof(OtpAuthorizeFilter))]

@@ -51,6 +51,7 @@ public static class DependencyInjection
             configuration["Environment:PayOs:ChecksumKey"] ?? throw new Exception("Cannot find environment"));
         services.AddSingleton(payOs);
         services.AddScoped<OtpAuthorizeFilter>();
+        services.AddScoped<PaymentOtpFilter>();
         services.Configure<MediaOptions>(configuration.GetSection(MediaOptions.SectionKey));
         services.AddConfiguredRateLimiting(configuration);
         

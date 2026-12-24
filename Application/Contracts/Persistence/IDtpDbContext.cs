@@ -50,6 +50,8 @@ public interface IDtpDbContext
     public DbSet<SystemSetting> SystemSetting { get; set; }
     public DbSet<Settlement> Settlements { get; set; }
     public DbSet<PaymentReceipt> PaymentReceipts { get; set; }
+    public DbSet<DepositRequest> DepositRequests { get; set; }
+    public DbSet<OrderCode> OrderCodes { get; set; }
 
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);

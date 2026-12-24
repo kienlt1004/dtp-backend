@@ -16,10 +16,18 @@ public class OtpAuthorizeFilter(
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
+        if (!IsRequired(context))
+        {
+            await next();
+            return;
+        }
+
         context.Result = await CheckAsync(context.HttpContext.Request.Headers[ApplicationConst.XOtp].FirstOrDefault());
 
         if (context.Result is null) await next();
     }
+
+    protected virtual bool IsRequired(ActionExecutingContext context) => true;
 
     /// <summary>Returns null when the OTP is accepted.</summary>
     private async Task<IActionResult?> CheckAsync(string? otpHeader)

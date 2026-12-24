@@ -55,6 +55,13 @@ public class Payment : AuditEntity
         Booking.Purchase();
     }
 
+    /// <summary>Also for a payment that was started with PayOS.</summary>
+    public void PurchaseFromWallet(string transactionCode)
+    {
+        PurchaseBooking(transactionCode);
+        Method = PaymentMethod.InApp;
+    }
+
     public void Refund()
     {
         if (Status != PaymentStatus.Completed)

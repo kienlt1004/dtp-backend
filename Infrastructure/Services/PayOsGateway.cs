@@ -49,8 +49,9 @@ public class PayOsGateway(PayOS payOs, ILogger<PayOsGateway> logger) : IPaymentG
 
         if (webhook.success)
         {
-            // Without a reference, the time of the transfer still tells a repeated message from a second transfer
-            var reference = string.IsNullOrWhiteSpace(data.reference) ? $"at {data.transactionDateTime}" : data.reference;
+            // Without a reference, the time of the transfer still tells a repeated message from a second transfer. With the
+            // order code, because transfers for two orders can arrive in the same second
+            var reference = string.IsNullOrWhiteSpace(data.reference) ? $"{data.orderCode} at {data.transactionDateTime}" : data.reference;
             transfer = new ReceivedTransfer(data.orderCode, data.amount, reference);
         }
 

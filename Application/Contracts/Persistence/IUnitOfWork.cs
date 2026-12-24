@@ -7,8 +7,8 @@ namespace Application.Contracts.Persistence;
 /// <para>
 /// <b>Lock order.</b> Two requests that lock the same rows in a different order block each other, so everything locks in
 /// this order and skips what it does not need: schedule tickets, voucher, bookings, payments, external transactions,
-/// wallets. Rows of one kind are locked in the order of their ids, which the methods below take care of. Wallets are
-/// only locked by <c>WalletLedger</c>.
+/// deposits, wallets. Rows of one kind are locked in the order of their ids, which the methods below take care of.
+/// Wallets are only locked by <c>WalletLedger</c>.
 /// </para>
 /// <para>
 /// <b>Reading.</b> Transactions use READ COMMITTED: a query sees everything that was committed before it started. So first
@@ -41,6 +41,8 @@ public interface IUnitOfWork
     Task LockPaymentsAsync(IEnumerable<Guid> bookingIds, CancellationToken cancellationToken = default);
 
     Task LockExternalTransactionAsync(Guid externalTransactionId, CancellationToken cancellationToken = default);
+
+    Task LockDepositAsync(Guid depositId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyDictionary<Guid, Wallet>> LockWalletsAsync(IEnumerable<Guid> walletIds,
         CancellationToken cancellationToken = default);

@@ -78,7 +78,7 @@ public class PlaceOrderCommandHandler(
             booking.ApplyVoucher(await LockVoucherAsync(request.VoucherCode, cancellationToken), now);
         }
 
-        while (await context.TourBookings.AnyAsync(x => x.RefCode == booking.RefCode, cancellationToken))
+        while (await context.OrderCodes.AnyAsync(x => x.Code == booking.RefCode, cancellationToken))
         {
             booking.RenewCode();
         }

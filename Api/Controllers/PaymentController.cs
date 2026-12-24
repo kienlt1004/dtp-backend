@@ -1,6 +1,6 @@
-﻿using Api.Middlewares;
+﻿using Api.Filters;
+using Api.Middlewares;
 using Application.Contracts.Payments;
-using Application.Features.Order.Commands;
 using Application.Features.Payment.Commands;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -16,6 +16,7 @@ public class PaymentController(
     IMediator mediator) : ControllerBase
 {
     [Authorize]
+    [ServiceFilter(typeof(PaymentOtpFilter))]
     [HttpPost]
     [NoRequestTransaction]
     public async Task<ActionResult> Checkout(PaymentProcessor request)
@@ -36,7 +37,7 @@ public class PaymentController(
 
         if (transfer is not null)
         {
-            await mediator.Send(new PayOrder(transfer.OrderCode, transfer.Amount, transfer.Reference));
+            await mediator.Send(new ReceiveTransfer(transfer.OrderCode, transfer.Amount, transfer.Reference));
         }
         return Ok();
     }
