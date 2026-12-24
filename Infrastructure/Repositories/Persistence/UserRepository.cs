@@ -5,6 +5,7 @@ using Domain.Common;
 using Domain.Constants;
 using Domain.Entities;
 using Infrastructure.Contexts;
+using Infrastructure.DataModelConfig;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -67,35 +68,32 @@ public class UserRepository(
         return await dtpDbContext.Users.AnyAsync(x => x.NormalizedEmail == normalizedEmail && x.Id != exceptUserId);
     }
 
-    public async Task<User> GetAdmin()
+    public async Task<Guid> GetPoolWalletIdAsync()
     {
-        var usersInRole = await userManager.GetUsersInRoleAsync(ApplicationRole.ADMIN);
+        var seededWalletId = await dtpDbContext.Wallets
+            .Where(x => x.UserId == LegacySeedAccounts.AdminId)
+            .Select(x => (Guid?)x.Id)
+            .FirstOrDefaultAsync();
 
-        var user = usersInRole.FirstOrDefault();
-
-        if (user != null)
-        {
-            await userManager.Users.Include(x => x.Wallet).FirstOrDefaultAsync(u => u.Id == user.Id);
-        }
-
-        return user!;
+        return seededWalletId
+               ?? await WalletsOfRole(ApplicationRole.ADMIN).Select(x => (Guid?)x.Id).FirstOrDefaultAsync()
+               ?? throw new InvalidOperationException("There is no admin whose wallet can hold the money of the platform.");
     }
 
-    public async Task<User> GetOperatorByCompanyId(Guid companyId)
-    {
-        var usersInRole = await userManager.GetUsersInRoleAsync(ApplicationRole.OPERATOR);
+    public Task<Guid?> GetOperatorWalletIdAsync(Guid companyId) =>
+        WalletsOfRole(ApplicationRole.OPERATOR)
+            .Where(x => x.User.CompanyId == companyId && x.User.IsActive)
+            .Select(x => (Guid?)x.Id)
+            .FirstOrDefaultAsync();
 
-        var user = usersInRole.FirstOrDefault(x => x.CompanyId == companyId);
-
-        if (user != null)
-        {
-            await userManager.Users.Include(x => x.Wallet)
-                .Include(x=> x.Company)
-                .FirstOrDefaultAsync(u => u.Id == user.Id && u.CompanyId == companyId);
-        }
-
-        return user!;
-    }
+    /// <summary>The oldest account first, so that a new account never changes who gets the money.</summary>
+    private IQueryable<Wallet> WalletsOfRole(string role) =>
+        from wallet in dtpDbContext.Wallets
+        join userRole in dtpDbContext.UserRoles on wallet.UserId equals userRole.UserId
+        join identityRole in dtpDbContext.Roles on userRole.RoleId equals identityRole.Id
+        where identityRole.Name == role
+        orderby wallet.User.CreatedAt, wallet.UserId
+        select wallet;
 
     public async Task<string> CreateUserAsync(User user, string role, Guid companyId)
     {

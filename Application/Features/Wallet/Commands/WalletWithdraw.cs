@@ -20,23 +20,27 @@ public record WalletWithdraw : IRequest<Option<ExternalTransaction>>
 
 public class WalletWithdrawHandler(
     IDtpDbContext context,
+    IUnitOfWork unitOfWork,
+    WalletLedger ledger,
     IUserContextService service) : IRequestHandler<WalletWithdraw, Option<ExternalTransaction>>
 {
-    public async Task<Option<ExternalTransaction>> Handle(WalletWithdraw request, CancellationToken cancellationToken)
+    public Task<Option<ExternalTransaction>> Handle(WalletWithdraw request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(() => WithdrawAsync(request, cancellationToken), cancellationToken);
+
+    private async Task<Option<ExternalTransaction>> WithdrawAsync(WalletWithdraw request,
+        CancellationToken cancellationToken)
     {
         var userId = service.GetCurrentUserId()!;
 
-        var user = await context.Users.Include(x => x.Wallet)
+        var user = await context.Users
             .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken: cancellationToken);
 
         if (user is not null)
         {
-            var wallet = user.Wallet;
-            var transaction = wallet.Withdraw(request.Amount);
+            var transaction = await ledger.WithdrawAsync(userId, request.Amount, cancellationToken);
             var externalTransaction = user.RequestWithdraw(transaction.TransactionCode,
-                transaction.Amount, $"Rut tien {request.Amount}", 
+                transaction.Amount, $"Rut tien {request.Amount}",
                 request.BankName, request.BankAccountNumber,request.BankAccount);
-            context.Wallets.Update(wallet);
             context.ExternalTransaction.Add(externalTransaction);
             await context.SaveChangesAsync(cancellationToken);
             return externalTransaction;

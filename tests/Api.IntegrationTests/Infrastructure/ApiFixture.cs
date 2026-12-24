@@ -42,6 +42,7 @@ public class ApiFixture : IAsyncLifetime
     public DtpWebApplicationFactory Factory { get; private set; } = null!;
     public RecordingFcmService Fcm => Factory.Fcm;
     public RecordingCloudinaryService Cloudinary => Factory.Cloudinary;
+    public RecordingPaymentGateway Payments => Factory.Payments;
     public Dictionary<string, string> Settings { get; private set; } = null!;
     public string AdminPassword { get; } = TestConfiguration.RandomPassword();
 

@@ -6,6 +6,7 @@ using Application.Contracts.Cloudinary;
 using Application.Contracts.EventBus;
 using Application.Contracts.Firebase;
 using Application.Contracts.Job;
+using Application.Contracts.Payments;
 using Application.Contracts.Persistence;
 using Domain.Constants;
 using Domain.Entities;
@@ -93,7 +94,11 @@ public static class DependencyInjection
         services.AddScoped<IEmailChangeService, EmailChangeService>();
         services.AddScoped<IOtpService, OtpService>();
         services.AddScoped<SeedAccountInitializer>();
-        services.AddScoped<IDtpDbContext, DtpDbContext>();
+        // The same instance, or the transaction of a request would not cover what its handlers save
+        services.AddScoped<IDtpDbContext>(sp => sp.GetRequiredService<DtpDbContext>());
+        services.AddScoped<UnitOfWork>();
+        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnitOfWork>());
+        services.AddScoped<IPaymentGateway, PayOsGateway>();
         services.AddHttpContextAccessor();
         services.AddScoped<IUserContextService, UserContextService>();
         services.AddSingleton<ICloudinaryService, CloudinaryService>();

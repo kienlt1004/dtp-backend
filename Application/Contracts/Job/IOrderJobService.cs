@@ -4,8 +4,8 @@ public interface IOrderJobService
 {
     void ScheduleCancelOrder(Guid bookingId);
     Task CancelOrder(Guid bookingId);
-    void PaidCheck(string jobId);
+    /// <summary>Removes the cancellation job of a paid order. Without a job there is nothing to do.</summary>
+    void PaidCheck(string? jobId);
+    /// <summary>Settles every finished booking.</summary>
     Task MarkToursAsCompleted();
-    void ScheduleCompleteOrder(Guid bookingId);
-    Task MarkOrderCompleted(Guid bookingId);
 }

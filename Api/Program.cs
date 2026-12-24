@@ -3,7 +3,6 @@ using Api.Extensions;
 using Api.Filters;
 using Api.Middlewares;
 using Application;
-using Application.Contracts.Caching;
 using Application.Contracts.Job;
 using Hangfire;
 using Infrastructure;
@@ -34,17 +33,13 @@ using (var scope = app.Services.CreateScope())
 {
     var seedAccountInitializer = scope.ServiceProvider.GetRequiredService<SeedAccountInitializer>();
     await seedAccountInitializer.SecureLegacyAccountsAsync();
-
-    var settingService = scope.ServiceProvider.GetRequiredService<ISystemSettingService>();
-    await settingService.LoadAllSettingsToCacheAsync();
 }
 
 app.WarnWhenCorsIsClosed();
 app.WarnWhenConfirmUrlsAreRejected();
 
 var recurringJobs = app.Services.GetRequiredService<IRecurringJobManager>();
-recurringJobs.AddOrUpdate<IHangfireJobService>("HardDeleteJob",
-    job => job.HardDeleteExpiredEntities(), Cron.Monthly);
+recurringJobs.RemoveIfExists("HardDeleteJob"); // see HangfireJobService
 recurringJobs.AddOrUpdate<IOrderJobService>(
     nameof(IOrderJobService.MarkToursAsCompleted),
     service => service.MarkToursAsCompleted(),

@@ -106,6 +106,14 @@ file it works normally and logs a warning for each skipped notification.
 **Hangfire dashboard.** `/hangfire` needs the access token of an admin in the `Authorization` header. Browsers do not send
 that header by themselves, so use an extension or a proxy that adds it.
 
+**Refund settings.** Admins change them with `PUT /api/system`. A migration creates them, and a change applies at once.
+
+| Setting | Meaning | Default |
+|---------|---------|---------|
+| `FreeCancellationPeriod` | Days after booking in which a cancellation is free | 1 |
+| `NonRefundablePeriod` | Days before the start of the tour in which nothing is refunded. This comes first. | 3 |
+| `CancelFee` | What the customer loses in every other case, in percent (0 to 100) | 30 |
+
 **Migrations.** `dotnet ef` commands do not start the API or read `.env` or user secrets. Commands that need a database
 use the environment variable `Environment__ConnectionStrings__DefaultConnection` or the `--connection` option:
 ```sh
@@ -124,8 +132,42 @@ To run the API with Redis and MySQL:
 docker-compose up -d
 ```
 
+## Bookings and money
+- **The platform wallet** is the wallet of the seeded account `dtpAdmin`. Payments go into it, refunds and payouts come out
+  of it. Do not withdraw from it by hand: without enough money, refunds are refused and payouts wait.
+- **Payment.** PayOS reports a transfer to `POST /api/payment/callback`. Each transfer is recorded once. If it does not match
+  the price, or the order was cancelled or already paid, the amount goes to the wallet of the customer.
+- **Unpaid orders** are cancelled after one hour and free their seats and voucher.
+- **Refunds.** A customer gets what the refund settings say. When the company or an admin closes a tour, deletes a schedule
+  or deletes a company, customers get everything back. Paid bookings of a tour that already started are not cancelled then.
+- **Settlement.** Every night at 2:00, each paid booking whose tour ended at least 4 days ago is settled: the oldest active
+  operator of the company gets what the customer paid minus the commission, and the booking becomes `Completed`. A booking
+  that cannot be settled, for example because the company has no operator, is logged and tried again the next night.
+- **Commission** is a percentage: `10` means 10%.
+- **Changing balances in code**: only through `WalletLedger`. The order in which rows are locked is described in
+  `IUnitOfWork`.
+
 ## API changes for clients
-The security update changed the following. Routes and response formats stayed the same.
+Routes and response formats stayed the same.
+
+### Bookings and payments
+- **`POST /api/order`** answers `400` with a message for: no tickets, a quantity below 1 or below the minimum of the ticket
+  type, a ticket type that the schedule does not have, a closed tour, and a voucher that is unknown, expired or used up. Such
+  a voucher used to be ignored. An unknown schedule gives `404`, too few free seats still give `403`.
+- **`POST /api/payment`**
+  - Works once per order. A second call gives `403`, so keep the link until the order is paid or cancelled.
+  - `400` when PayOS does not create the link; the client may call it again. Also `400` when the order is older than one hour.
+  - For an order that costs nothing, the result is your `returnUrl` with `code=00` and `status=PAID`. Open it like a PayOS
+    link.
+- **`PUT /api/payment/{id}`** gives `403` for a paid order. Cancel the order with `PUT /api/order/{id}` instead.
+- **`PUT /api/order/{id}`** gives `403`, and cancels nothing, when the refund cannot be paid at the moment.
+- **`POST /api/wallet/withdraw`** needs a whole amount in dong.
+- **`POST /api/wallet/external-transaction/{id}/accept`** and **`/reject`** give `403` when the withdrawal was already decided.
+- **`PUT /api/system`** gives `400` for a negative value, a fee above 100 or an unknown id.
+- **`PUT /api/tour/scheduleticket/{id}`** gives `400` for negative values and for fewer tickets than are already sold.
+- **Ratings** no longer change a booking to `Completed`; the settlement does.
+
+### Security update
 
 - **Sessions**
   - Everyone has to log in once after the upgrade.

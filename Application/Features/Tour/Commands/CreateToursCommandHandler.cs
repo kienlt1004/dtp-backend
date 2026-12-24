@@ -158,13 +158,13 @@ namespace Application.Features.Tour.Commands
                 "monthly" => d => d.AddMonths(1),
                 _ => d => d.AddDays(1)
             };
-            var largestSortOrder = tour.TourDestinations.Any() ? tour.TourDestinations.Max(d => d.SortOrderByDate) ?? 0 : 0;
+            var daysUntilEnd = tour.DaysUntilEnd();
             while (currentDay <= request.CloseDay.Date)
             {
                 var schedule = new TourSchedule();
                 dbContext.Entry(schedule).Property("TourId").CurrentValue = tour.Id;
                 dbContext.Entry(schedule).Property("OpenDate").CurrentValue = currentDay;
-                dbContext.Entry(schedule).Property("CloseDate").CurrentValue = currentDay.AddDays(largestSortOrder);
+                dbContext.Entry(schedule).Property("CloseDate").CurrentValue = currentDay.AddDays(daysUntilEnd);
 
                 foreach (var ticketType in tour.Tickets)
                 {

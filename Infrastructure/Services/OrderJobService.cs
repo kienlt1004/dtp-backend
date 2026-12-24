@@ -1,11 +1,13 @@
 ﻿using Application.Contracts.Job;
+using Application.Features.Order.Commands;
+using Application.Features.Payment;
 using Domain.Constants;
 using Domain.Enum;
-using Domain.Events;
 using Hangfire;
 using Infrastructure.Contexts;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Infrastructure.Services;
@@ -14,7 +16,8 @@ public class OrderJobService(
     IBackgroundJobClient jobClient,
     DtpDbContext context,
     ILogger<OrderJobService> logger,
-    IPublisher publisher
+    BookingCancellation cancellation,
+    IServiceScopeFactory scopeFactory
 ) : IOrderJobService
 {
     public void ScheduleCancelOrder(Guid bookingId)
@@ -22,75 +25,42 @@ public class OrderJobService(
         jobClient.Schedule(() => CancelOrder(bookingId), TimeSpan.FromHours(1));
     }
 
-    public void PaidCheck(string jobId)
+    public void PaidCheck(string? jobId)
     {
+        if (string.IsNullOrEmpty(jobId)) return;
+
         jobClient.Delete(jobId);
         logger.LogInformation("Deleted cancel order job when paid {jobId}", jobId);
     }
 
     [Queue(ApplicationConst.CancelOrderQueue)]
-    public async Task CancelOrder(Guid bookingId)
-    {
-        var order = await context.TourBookings
-            .Include(x => x.Tickets)
-            .ThenInclude(x => x.TicketType)
-            .Include(x => x.TourSchedule)
-            .ThenInclude(x=> x.Tour)
-            .AsSingleQuery()
-            .FirstOrDefaultAsync(x => x.Id == bookingId && x.Status == BookingStatus.AwaitingPayment);
-        if (order is not null)
-        {
-            var payment = context.Payments
-                .FirstOrDefault(x=> x.BookingId == bookingId && x.Status == PaymentStatus.Pending);
-            if (payment is not null)
-            {
-                payment.Cancel();
-            }
-            order.Cancel();
-            logger.LogInformation("Cancelling order by system {bookingId}", bookingId);
-            await context.SaveChangesAsync();
-        }
-    }
+    public Task CancelOrder(Guid bookingId) => cancellation.ExpireAsync(bookingId, CancellationToken.None);
 
     [Queue(ApplicationConst.CompleteOrderQueue)]
     public async Task MarkToursAsCompleted()
     {
-        var orders = await context.TourBookings
-            .Include(x => x.TourSchedule)
-            .Where(x => x.Status == BookingStatus.Paid
-                        && x.TourSchedule.CloseDate != null
-                        && x.TourSchedule.CloseDate.Value.AddDays(4) >= DateTime.Now)
+        var closedBefore = DateTime.Now.AddDays(-SettleBooking.DaysAfterEnd);
+        var bookingIds = await context.TourBookings
+            .Where(x => x.Status == BookingStatus.Paid && x.TourSchedule.CloseDate <= closedBefore)
+            .OrderBy(x => x.CreatedAt)
+            .Select(x => x.Id)
             .ToListAsync();
 
-        foreach (var order in orders)
+        var settled = 0;
+        foreach (var bookingId in bookingIds)
         {
-            order.Complete();
+            try
+            {
+                // Each booking has its own transaction and context, so that a failure does not touch the others
+                await using var scope = scopeFactory.CreateAsyncScope();
+                if (await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new SettleBooking(bookingId))) settled++;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Booking {BookingId} could not be settled", bookingId);
+            }
         }
-        
-        context.TourBookings.UpdateRange(orders);
-        await context.SaveChangesAsync();
-    }
 
-
-    [Queue(ApplicationConst.CompleteOrderQueue)]
-    public async Task MarkOrderCompleted(Guid bookingId)
-    {
-        var order = await context.TourBookings
-            .Include(x => x.TourSchedule)
-            .FirstOrDefaultAsync(x => x.Status == BookingStatus.Paid
-                                      && x.Id == bookingId);
-
-        if (order is not null)
-        {
-            order.Complete();
-            context.TourBookings.Update(order);
-            await context.SaveChangesAsync();
-            await publisher.Publish(new OrderCompleted(order.TourScheduleId));
-        }
-    }
-    
-    public void ScheduleCompleteOrder(Guid bookingId)
-    {
-        jobClient.Schedule(() => MarkOrderCompleted(bookingId), TimeSpan.FromMinutes(5));
+        logger.LogInformation("Settled {Settled} of {Count} finished bookings", settled, bookingIds.Count);
     }
 }

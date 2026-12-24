@@ -1,9 +1,7 @@
 using Application.Common;
 using Application.Contracts;
-using Application.Contracts.EventBus;
 using Application.Contracts.Persistence;
-using Application.Features.Wallet.Events;
-using Domain.Enum;
+using Application.Features.Payment;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,23 +18,20 @@ namespace Application.Features.Tour.Commands
     public class DeleteTourScheduleHandler : IRequestHandler<DeleteTourSchedule, ApiResponse<string>>
     {
         private readonly IDtpDbContext _context;
-        private readonly IPublisher _publisher;
+        private readonly BookingCancellation _cancellation;
         private readonly IUserContextService _userContextService;
-        IEventBus eventBus;
-        public DeleteTourScheduleHandler(IDtpDbContext context, IPublisher publisher,
+        public DeleteTourScheduleHandler(IDtpDbContext context, BookingCancellation cancellation,
             IUserContextService userContextService)
         {
             _userContextService = userContextService;
             _context = context;
-            _publisher = publisher;
+            _cancellation = cancellation;
         }
 
         public async Task<ApiResponse<string>> Handle(DeleteTourSchedule request, CancellationToken cancellationToken)
         {
             if (await _context.DenyTourAccessAsync<string>(_userContextService, request.TourId, cancellationToken) is { } denied)
                 return denied;
-
-            var today = DateTime.Today;
 
             var schedules = await _context.TourSchedules
                 .Where(s => s.TourId == request.TourId
@@ -45,49 +40,24 @@ namespace Application.Features.Tour.Commands
                             && s.OpenDate.Value.Date <= request.EndDay.ToDateTime(TimeOnly.MaxValue)
                             && !s.IsDeleted)
                 .Include(s => s.TourScheduleTickets)
-                .Include(s => s.TourBookings)
                 .ToListAsync(cancellationToken);
 
             if (!schedules.Any())
                 return ApiResponse<string>.Failure(
                     "No tour schedules found in the given date range for the specified Tour", 404);
 
+            // Paid bookings of a schedule that already started are kept and settled later
+            await _cancellation.CancelSchedulesAsync(schedules.Select(x => x.Id).ToList(), request.Remark,
+                cancellationToken);
+
             foreach (var schedule in schedules)
             {
-                var departureDate = schedule.OpenDate!.Value.Date;
-
-                if (departureDate > today)
+                if (!schedule.IsStarted())
                 {
-                    
-                    var paidBookings = schedule.TourBookings
-                        .Where(tb => tb.Status == BookingStatus.Paid||tb.Status==BookingStatus.AwaitingPayment)
-                        .ToList();
-
-                    foreach (var booking in paidBookings)
-                    {
-                        if (booking.Status == BookingStatus.Paid) { booking.Cancel(request.Remark);
-
-                        var payment = await _context.Payments
-                            .FirstOrDefaultAsync(p => p.BookingId == booking.Id, cancellationToken);
-
-                        if (payment != null)
-                        {
-                            await _publisher.Publish(
-                                new PaymentRefunded(payment.NetCost, booking.UserId, booking.Code),
-                                cancellationToken);
-
-                            payment.Refund();
-                        } }
-                        booking.Cancel(request.Remark);
-
-
-                    }
-
                     foreach (var tkt in schedule.TourScheduleTickets)
                         tkt.IsDeleted = true;
                 }
 
-         
                 schedule.IsDeleted = true;
             }
 

@@ -1,5 +1,6 @@
 ﻿using System.Net;
 using Application.Common;
+using Domain.Common;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Middlewares;
@@ -45,6 +46,14 @@ public class ErrorHandlingMiddleware(
                     Status = StatusCodes.Status403Forbidden,
                     Detail = showInternals ? aggregateException.InnerException?.Message : null,
                     Type = nameof(AggregateException)
+                };
+                break;
+            case BadRequestException:
+                problem = new()
+                {
+                    Title = title,
+                    Status = StatusCodes.Status400BadRequest,
+                    Type = nameof(BadRequestException)
                 };
                 break;
             default:

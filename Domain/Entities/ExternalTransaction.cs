@@ -35,10 +35,9 @@ public partial class ExternalTransaction : AuditEntity
         string bankAccount, string bankAccountNumber, string bankName, string? description = null
     )
     {
-        ExternalTransactionCode = (int.Parse(DateTimeOffset.Now.ToString("ssfff"))
-                                   + userId.Substring(0, 8)).Random();
+        ExternalTransactionCode = StringExtensions.GenerateReference();
         Description = description;
-        Amount = amount >= 0
+        Amount = amount > 0
             ? amount
             : throw new ArgumentException("Amount must be greater than zero.", nameof(amount));
         Type = type;

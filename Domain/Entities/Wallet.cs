@@ -13,9 +13,11 @@ public class Wallet(string userId, decimal balance = 0) : AuditEntity
 
     public User User { get; private set; }
 
-    public Transaction Deposit(decimal amount)
+    public Transaction Deposit(decimal amount, string? description = null)
     {
-        var transaction = new Transaction(Balance, amount, TransactionType.Deposit, Id);
+        EnsureValid(amount);
+
+        var transaction = new Transaction(Balance, amount, TransactionType.Deposit, Id, description);
         
         _transactions.Add(transaction);
         Balance += amount;
@@ -26,6 +28,8 @@ public class Wallet(string userId, decimal balance = 0) : AuditEntity
     
     public void RefundRequest(decimal amount, string description)
     {
+        EnsureValid(amount);
+
         var transaction = new Transaction(Balance, amount, TransactionType.RefundWithdrawRequest, Id, description);
         
         _transactions.Add(transaction);
@@ -35,10 +39,8 @@ public class Wallet(string userId, decimal balance = 0) : AuditEntity
 
     public Transaction Withdraw(decimal amount)
     {
-        if (Balance < amount)
-        {
-            throw new AggregateException($"Insufficient funds!. Balance: {Balance}.");
-        }
+        EnsureValid(amount);
+        EnsureCovered(amount);
 
         if (amount < MinimumWithdrawAmount)
         {
@@ -53,18 +55,29 @@ public class Wallet(string userId, decimal balance = 0) : AuditEntity
         return transaction;
     }
 
-    public void Transfer(Wallet receiveWallet, decimal amount, string description)
+    public string Transfer(Wallet receiveWallet, decimal amount, string description)
     {
-        if (Balance < amount)
+        if (receiveWallet.Id == Id)
         {
-            throw new AggregateException($"Insufficient funds!. Balance: {Balance}.");
+            throw new AggregateException("Can't transfer to the same wallet.");
         }
 
-        var transaction = new Transaction(Balance, amount, TransactionType.Transfer, Id, description);
+        return Send(receiveWallet, amount, description, TransactionType.Transfer, TransactionType.Receive);
+    }
+
+    /// <summary>The balance goes down before the receiver gets the money, so it also works when both are the same wallet.</summary>
+    private string Send(Wallet receiveWallet, decimal amount, string description, TransactionType sentAs,
+        TransactionType receivedAs)
+    {
+        EnsureValid(amount);
+        EnsureCovered(amount);
+
+        var transaction = new Transaction(Balance, amount, sentAs, Id, description);
         _transactions.Add(transaction);
-        transaction.Ref(receiveWallet.Receive(amount, description, transaction.TransactionCode));
-        transaction.TransactionCompleted();
         Balance -= amount;
+        transaction.Ref(receiveWallet.Receive(amount, description, transaction.TransactionCode, receivedAs));
+        transaction.TransactionCompleted();
+        return transaction.TransactionCode;
     }
 
     private string Receive(decimal amount, string description, string refTransactionCode, TransactionType transactionType = TransactionType.Receive)
@@ -79,6 +92,8 @@ public class Wallet(string userId, decimal balance = 0) : AuditEntity
     
     public string ThirdPartyPay(Wallet poolFund, decimal amount, string description)
     {
+        EnsureValid(amount);
+
         var transaction = new Transaction(Balance, amount, TransactionType.ThirdPartyPayment, Id, description);
         _transactions.Add(transaction);
         transaction.Ref(poolFund.Receive(amount, description, transaction.TransactionCode));
@@ -86,31 +101,25 @@ public class Wallet(string userId, decimal balance = 0) : AuditEntity
         return transaction.TransactionCode;
     }
     
-    public void PayInApp(Wallet poolFund, decimal amount, string description)
-    {
-        if (Balance < amount)
-        {
-            throw new AggregateException($"Insufficient funds!. Balance: {Balance}.");
-        }
-
-        var transaction = new Transaction(Balance, amount, TransactionType.Payment, Id, description);
-        _transactions.Add(transaction);
-        transaction.Ref(poolFund.Receive(amount, description, transaction.TransactionCode));
-        transaction.TransactionCompleted();
-        Balance -= amount;
-    }
+    public void PayInApp(Wallet poolFund, decimal amount, string description) =>
+        Send(poolFund, amount, description, TransactionType.Payment, TransactionType.Receive);
     
-    public void Refund(Wallet receiveWallet, decimal amount, string description)
+    public void Refund(Wallet receiveWallet, decimal amount, string description) =>
+        Send(receiveWallet, amount, description, TransactionType.Transfer, TransactionType.Refund);
+
+    private static void EnsureValid(decimal amount)
+    {
+        if (amount <= 0 || amount != Money.RoundToDong(amount))
+        {
+            throw new AggregateException("The amount must be a whole number greater than zero.");
+        }
+    }
+
+    private void EnsureCovered(decimal amount)
     {
         if (Balance < amount)
         {
             throw new AggregateException($"Insufficient funds!. Balance: {Balance}.");
         }
-
-        var transaction = new Transaction(Balance, amount, TransactionType.Transfer, Id, description);
-        _transactions.Add(transaction);
-        transaction.Ref(receiveWallet.Receive(amount, description, transaction.TransactionCode, TransactionType.Refund));
-        transaction.TransactionCompleted();
-        Balance -= amount;
     }
 }

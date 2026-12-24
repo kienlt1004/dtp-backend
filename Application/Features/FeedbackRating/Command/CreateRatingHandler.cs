@@ -77,10 +77,6 @@ namespace Application.Features.Rating.Commands
                 _context.ImageUrls.Add(new ImageUrl(rating.Id,image));
             }
             _context.Ratings.Add(rating);
-            if (!booking.IsCompleted())
-            {
-                booking.ToCompleted();
-            }
             await _context.SaveChangesAsync(cancellationToken);
 
             // Tạo DTO trả về

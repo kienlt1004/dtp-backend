@@ -57,6 +57,29 @@ namespace Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("SystemSetting");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("0b1f6f0e-6a53-4f0f-9d0a-6c1b0f7a5e01"),
+                            SettingCode = "Refund",
+                            SettingKey = "FreeCancellationPeriod",
+                            SettingValue = 1L
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1f6f0e-6a53-4f0f-9d0a-6c1b0f7a5e02"),
+                            SettingCode = "Refund",
+                            SettingKey = "NonRefundablePeriod",
+                            SettingValue = 3L
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1f6f0e-6a53-4f0f-9d0a-6c1b0f7a5e03"),
+                            SettingCode = "Refund",
+                            SettingKey = "CancelFee",
+                            SettingValue = 30L
+                        });
                 });
 
             modelBuilder.Entity("Domain.Entities.Basket", b =>
@@ -528,7 +551,8 @@ namespace Infrastructure.Migrations
                         .HasColumnType("longtext");
 
                     b.Property<string>("RefExternalTransactionCode")
-                        .HasColumnType("longtext");
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
 
                     b.Property<string>("RefTransactionCode")
                         .HasColumnType("longtext");
@@ -538,9 +562,54 @@ namespace Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BookingId");
+                    b.HasIndex("BookingId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Payments_BookingId");
+
+                    b.HasIndex("RefExternalTransactionCode")
+                        .IsUnique();
 
                     b.ToTable("Payments");
+                });
+
+            modelBuilder.Entity("Domain.Entities.PaymentReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("CreditedToWallet")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<long>("OrderCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("TransactionCode")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId");
+
+                    b.HasIndex("OrderCode", "Reference")
+                        .IsUnique();
+
+                    b.ToTable("PaymentReceipts");
                 });
 
             modelBuilder.Entity("Domain.Entities.Rating", b =>
@@ -591,6 +660,38 @@ namespace Infrastructure.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Ratings");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Settlement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("CommissionAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<double>("CommissionRate")
+                        .HasColumnType("double");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("TransactionCode")
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique();
+
+                    b.ToTable("Settlements");
                 });
 
             modelBuilder.Entity("Domain.Entities.Ticket", b =>
@@ -786,6 +887,9 @@ namespace Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("RefCode")
+                        .IsUnique();
+
                     b.HasIndex("TourScheduleId");
 
                     b.HasIndex("UserId");
@@ -931,7 +1035,8 @@ namespace Infrastructure.Migrations
 
                     b.Property<string>("TransactionCode")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
 
                     b.Property<int>("Type")
                         .HasColumnType("int");
@@ -940,6 +1045,9 @@ namespace Infrastructure.Migrations
                         .HasColumnType("char(36)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TransactionCode")
+                        .IsUnique();
 
                     b.HasIndex("WalletId");
 
@@ -1461,6 +1569,15 @@ namespace Infrastructure.Migrations
                     b.Navigation("Booking");
                 });
 
+            modelBuilder.Entity("Domain.Entities.PaymentReceipt", b =>
+                {
+                    b.HasOne("Domain.Entities.TourBooking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Domain.Entities.Rating", b =>
                 {
                     b.HasOne("Domain.Entities.TourBooking", "TourBooking")
@@ -1486,6 +1603,17 @@ namespace Infrastructure.Migrations
                     b.Navigation("TourBooking");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Settlement", b =>
+                {
+                    b.HasOne("Domain.Entities.TourBooking", "Booking")
+                        .WithOne()
+                        .HasForeignKey("Domain.Entities.Settlement", "BookingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
                 });
 
             modelBuilder.Entity("Domain.Entities.Ticket", b =>

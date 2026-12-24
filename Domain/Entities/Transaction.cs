@@ -30,14 +30,13 @@ public class Transaction : Entity
     public Transaction(decimal currentBalance,
         decimal amount, TransactionType type, Guid walletId, string? description = null)
     {
-        TransactionCode = (int.Parse(DateTimeOffset.Now.ToString("fffd"))
-                           + walletId.ToString("N").Substring(0, 8)).Random();
+        TransactionCode = StringExtensions.GenerateReference();
         Description = description;
         AfterTransactionBalance = CalAfterTransactionBalance(currentBalance, amount, type);
         Amount = amount > 0 ? amount : throw new ArgumentException("Amount must be greater than zero.", nameof(amount));
         Type = type;
         Status = TransactionStatus.Pending;
-        AddTransactionRecordedDomainEvent(walletId, amount, description, type, CreatedAt, TransactionCode, AfterTransactionBalance);
+        AddTransactionRecordedDomainEvent(walletId, amount, description, type, DateTime.Now, TransactionCode, AfterTransactionBalance);
     }
 
     public void Ref(string refTransactionCode)
@@ -94,7 +93,8 @@ public class Transaction : Entity
         return type switch
         {
             TransactionType.Transfer or TransactionType.Payment or TransactionType.Withdraw => balance - amount,
-            TransactionType.Receive or TransactionType.Refund or TransactionType.Deposit => balance + amount,
+            TransactionType.Receive or TransactionType.Refund or TransactionType.Deposit
+                or TransactionType.RefundWithdrawRequest => balance + amount,
             TransactionType.ThirdPartyPayment => balance,
             _ => balance
         };
