@@ -8,6 +8,7 @@ using Infrastructure.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -67,6 +68,24 @@ public class HostHardeningTests(ApiFixture fixture)
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.DoesNotContain("foreign key", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>For an id that was deleted after a handler had checked it.</summary>
+    [Fact]
+    public async Task Missing_row_that_the_database_notices_is_a_business_error()
+    {
+        var user = await fixture.CreateUserAsync(ApplicationRole.TOURIST);
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => fixture.ExecuteDbAsync(async db =>
+        {
+            var basket = await db.Baskets.SingleAsync(x => x.UserId == user.Id);
+            basket.AddItem(Guid.NewGuid(), Guid.NewGuid(), 1, 1);
+            await db.SaveChangesAsync();
+        }));
+
+        var business = error.AsBusinessError();
+        Assert.Equal(400, business.GetStatusCode());
+        Assert.DoesNotContain("foreign key", business!.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

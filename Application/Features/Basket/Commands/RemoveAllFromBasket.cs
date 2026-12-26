@@ -1,24 +1,20 @@
 ﻿using Application.Contracts;
 using Application.Contracts.Persistence;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Features.Basket.Commands;
 
 public record RemoveAllFromBasket() : IRequest;
 
-public class RemoveAllFromBasketHandler(IDtpDbContext context, IUserContextService userService) : IRequestHandler<RemoveAllFromBasket>
+public class RemoveAllFromBasketHandler(IDtpDbContext context, IUnitOfWork unitOfWork, IUserContextService userService) : IRequestHandler<RemoveAllFromBasket>
 {
-    public async Task Handle(RemoveAllFromBasket request, CancellationToken cancellationToken)
+    public Task Handle(RemoveAllFromBasket request, CancellationToken cancellationToken) => unitOfWork.ExecuteAsync(async () =>
     {
-        var userId = userService.GetCurrentUserId();
-        // Update later when we have done the identity
-
-        var basket = await context.Baskets.Include(x => x.Items)
-            .SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken: cancellationToken);
+        var basket = await unitOfWork.LockBasketWithItemsAsync(context, userService.GetCurrentUserId()!, false,
+            cancellationToken);
+        if (basket is null) return;
 
         basket.EmptyBasket();
-        context.Baskets.Update(basket);
         await context.SaveChangesAsync(cancellationToken: cancellationToken);
-    }
+    }, cancellationToken);
 }

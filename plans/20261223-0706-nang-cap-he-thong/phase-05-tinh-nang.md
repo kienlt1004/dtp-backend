@@ -35,7 +35,7 @@ Hoàn thiện các tính năng dang dở và mở rộng tìm kiếm, thông bá
   - Thay số 100 viết cứng trong `CreateToursCommandHandler.cs`, `AddScheduleCommandHandler.cs`; mặc định 100 khi client cũ không gửi.
 - [x] **5.6 Từ chối hồ sơ công ty** (`feat/company-review`)
   - `GrantLicense.cs`: lưu trạng thái và lý do, thông báo cho công ty, cho phép nộp lại.
-- [ ] **5.7 Cập nhật giỏ hàng** (`feat/basket-update`)
+- [x] **5.7 Cập nhật giỏ hàng** (`feat/basket-update`)
   - `PUT` trong `Api/Controllers/BasketController.cs` chưa làm gì: cập nhật số lượng, xóa khi bằng 0, báo mục hết chỗ hoặc đổi giá.
 - [ ] **5.8 Chuyển tiền giữa ví** (`feat/wallet-transfer`)
   - Chỉ bắt đầu khi người dùng xác nhận đã xem xét pháp lý.

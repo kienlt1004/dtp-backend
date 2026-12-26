@@ -107,6 +107,22 @@ public class UnitOfWork(DtpDbContext context, ILogger<UnitOfWork> logger) : IUni
         return wallets;
     }
 
+    public async Task<Basket?> LockBasketAsync(string userId, bool createMissing = false,
+        CancellationToken cancellationToken = default)
+    {
+        var basket = (await LockAsync()).SingleOrDefault();
+        if (basket is not null || !createMissing) return basket;
+
+        // When another request creates it at the same time, this waits for it and keeps its basket
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO `Baskets` (`Id`, `UserId`) VALUES ({Guid.NewGuid()}, {userId}) ON DUPLICATE KEY UPDATE `UserId` = `UserId`",
+            cancellationToken);
+        return (await LockAsync()).Single();
+
+        Task<List<Basket>> LockAsync() => LockAsync<Basket>($"SELECT * FROM `Baskets` WHERE `UserId` = {userId} FOR UPDATE",
+            (x, y) => x.Id == y.Id, cancellationToken);
+    }
+
     /// <summary>Locks the rows and returns them tracked, with the values that were read under the lock.</summary>
     private async Task<List<T>> LockAsync<T>(FormattableString sql, Func<T, T, bool> isSameRow,
         CancellationToken cancellationToken) where T : class

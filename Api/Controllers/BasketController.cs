@@ -1,7 +1,6 @@
 using Application.Features.Basket.Commands;
 using Application.Features.Basket.Queries;
 using Domain.Constants;
-using Domain.Entities;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,7 +17,7 @@ public class BasketController(IMediator mediator) : BaseController
     public async Task<IEnumerable<BasketTourItemResponse>> GetBaskets()
         => await mediator.Send(new GetBaskets());
 
-    // PUT: api/Basket/5
+    // POST: api/Basket
     // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
     [HttpPost]
     public async Task<IActionResult> PostBasket(AddTourToBasket request)
@@ -27,13 +26,10 @@ public class BasketController(IMediator mediator) : BaseController
         return NoContent();
     }
 
-    // POST: api/Basket
-    // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
+    // PUT: api/Basket
     [HttpPut]
-    public async Task<ActionResult<Basket>> PutBasket(Basket basket)
-    {
-        return CreatedAtAction("GetBasket", new { id = basket.Id }, basket);
-    }
+    public async Task<IEnumerable<BasketTourItemResponse>> PutBasket(UpdateBasket request)
+        => await mediator.Send(request);
 
     // DELETE: api/Basket/5
     [HttpDelete("{id}")]

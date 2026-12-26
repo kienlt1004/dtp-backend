@@ -920,6 +920,9 @@ namespace Infrastructure.Migrations
                     b.Property<Guid>("TicketTypeId")
                         .HasColumnType("char(36)");
 
+                    b.Property<decimal?>("KnownNetCost")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 

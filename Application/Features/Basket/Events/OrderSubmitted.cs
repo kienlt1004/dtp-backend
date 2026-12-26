@@ -5,11 +5,11 @@ namespace Application.Features.Basket.Events;
 
 public record OrderSubmittedEvent(string UserId, Guid TourScheduleId) : INotification;
 
-public class OrderSubmittedHandler(IDtpDbContext context) : INotificationHandler<OrderSubmittedEvent>
+public class OrderSubmittedHandler(IDtpDbContext context, IUnitOfWork unitOfWork) : INotificationHandler<OrderSubmittedEvent>
 {
     public async Task Handle(OrderSubmittedEvent notification, CancellationToken cancellationToken)
     {
-        var basket = context.Baskets.SingleOrDefault(b => b.UserId == notification.UserId);
+        var basket = await unitOfWork.LockBasketAsync(notification.UserId, cancellationToken: cancellationToken);
         if (basket is not null)
         {
             var basketItem = context.TourBasketItems.Where(i

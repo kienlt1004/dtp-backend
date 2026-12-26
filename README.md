@@ -453,6 +453,39 @@ A capacity counts tickets of one type on one departure, not people. It is from 1
   not being paid yet, as `POST /api/order` always did, so it can be lower than before. It is never negative.
 - Every change of a capacity is logged with the user, the old and the new value.
 
+### Basket
+A basket reserves nothing: seats and prices can change until the order. `netCost` and `availableTicket` are always the current
+values, and an order always uses the current price.
+
+- **`PUT /api/basket`** used to do nothing. Now it sets quantities of items that are already in the own basket:
+  `{"items": [{"tourScheduleId": "...", "ticketTypeId": "...", "quantity": 3, "knownNetCost": 120000}]}`
+  - `quantity` is the new number, from 0 to 10,000, and has to be sent. `0` removes the item, also when it is already gone.
+    Items that are not named stay the same. When one is refused, none is changed.
+  - `200` with the whole basket, exactly as `GET /api/basket` returns it. It used to be `201` with the request.
+  - More than the free seats is accepted and reported in the answer, as with `POST`. Only the order refuses it, with `409`.
+  - `400`: no items, one that is named twice, or a quantity that is missing or out of range. `404`: a quantity above 0 for an
+    item that is not in the basket. Add it with `POST`.
+- **`GET /api/basket`** has these new fields for each ticket. What a frontend can show:
+
+  | Case | Field |
+  |------|-------|
+  | Not possible to order at all: started, closed or nothing left | `isTourScheduleAvailable` is `false` |
+  | Sold out | `isAvailable` is `false` |
+  | Fewer seats than wanted | `hasAvailableTicket` is `false`, `availableTicket` says how many are left |
+  | Price changed | `isPriceChanged` (new) is `true`, `knownNetCost` (new) is the old price, `netCost` the current one |
+  | Too few for an order | `quantity` is below `minimumPurchaseQuantity` (new) |
+
+  - `ticketTypeId` (new) is needed for `PUT`.
+  - **A price change is reported until the customer has seen it.** That is when `PUT` names the item with the current price as
+    `knownNetCost`, or when `POST` adds the item again. A new quantity alone does not count. If the price changed once more
+    in between, it is still reported. `knownNetCost` is `null`, and nothing is reported, for items from before this change.
+  - Items of deleted departures are left out without a notice, as before. The next change of the basket removes them.
+  - A user without a basket, such as a seeded account, gets an empty list. It used to be `204`.
+- **`POST /api/basket`** adds to the quantity as before, now up to 10,000 for one item. It refuses what cannot be ordered, and then
+  adds nothing: `400` for an unknown or deleted departure, a closed tour, or a ticket type that the departure does not have,
+  `409` for a departure that has started. A missing item gives `400`, an empty list still `204`.
+- **`DELETE /api/basket`** and **`DELETE /api/basket/{id}`** also work for a user without a basket.
+
 ### Status codes
 | Status | Meaning |
 |--------|---------|
@@ -488,7 +521,7 @@ These answers changed:
 | `PUT /api/system`: unknown id | `400` | `404` |
 | `PUT /api/payment/{id}`, `PUT /api/voucher/{id}`: unknown id | `204` | `404` |
 | `POST /api/wallet/external-transaction/{id}/accept` and `/reject`: unknown id | `204` | `404` |
-| `POST /api/basket`: a new item with a quantity below 1 | `204` | `400` |
+| `POST /api/basket`: a quantity below 1 | `204` | `400` |
 | An id in the request that only the database finds to be wrong | `404` or `400` | `400` |
 | A duplicate that only the database notices, for example from two requests at once | `404` or `400` | `409` |
 
@@ -638,6 +671,15 @@ for a missing, wrong or used code and for a user without OTP, `429` after 5 wron
 | `GET`  | `/api/tour/{id}` | One tour |
 | `GET`  | `/api/tour/scheduleticket/{id}` | Prices, capacities and free seats of a tour from tomorrow on |
 | `PUT`  | `/api/tour/schedule/{id}/capacity` | Change the capacity of one departure |
+
+### Basket
+| Method | Endpoint | Description |
+|--------|---------|-------------|
+| `GET`  | `/api/basket` | The own basket with current prices and seats |
+| `POST` | `/api/basket` | Add tickets |
+| `PUT`  | `/api/basket` | Set quantities, or remove items with 0 |
+| `DELETE` | `/api/basket` | Empty the basket |
+| `DELETE` | `/api/basket/{id}` | Remove all tickets of one departure |
 
 ### Reports
 | Method | Endpoint | Description |
