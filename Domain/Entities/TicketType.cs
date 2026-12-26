@@ -4,6 +4,9 @@ namespace Domain.Entities;
 
 public class TicketType
 {
+    /// <summary>In dong. The lowest price is 0, for free orders.</summary>
+    public const decimal MaxNetCost = 1_000_000_000;
+
     public Guid Id { get; private set; }
     public decimal DefaultNetCost { get; private set; }
     public int MinimumPurchaseQuantity { get; private set; }

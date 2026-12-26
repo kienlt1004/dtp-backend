@@ -567,6 +567,11 @@ A wrong password and an invalid refresh token still give `400`.
 - **`GET /api/destination`**: `$expand` and `$filter` no longer reach `tourDestinations`.
 - **`POST /api/tour`** accepts `null` for `img`, also for the `img` of a destination. It means the same as an empty list: no images.
 - **`POST /api/tour`** needs at least one entry in `tickets`. Without one, or with an entry that is `null`, it gives `400`.
+  It also gives `400`, and stores nothing, when a value of an entry is out of range:
+  - `defaultNetCost`: 0 to 1,000,000,000 dong. 0 is a free ticket.
+  - `minimumPurchaseQuantity`: 0 to the capacity of this ticket type, which is its own `capacity`, else that of the request,
+    else 100. 0 means no minimum.
+  - `ticketKind`: 0 to 5.
 - **`GET /api/tour`** and **`GET /api/tour/{id}`**: `onlyFromCost` is `0` for an old tour without ticket types. Such a tour used
   to make both fail, the list for everyone.
 - **`PUT /api/tour/tourinfor/{id}`** without `img` keeps the images of the tour. An empty list removes them.
@@ -613,7 +618,8 @@ for a missing, wrong or used code and for a user without OTP, `429` after 5 wron
 - **`POST /api/wallet/external-transaction/{id}/accept`** and **`/reject`** give `409` when the withdrawal was already decided.
 - **`PUT /api/system`** gives `400` for a negative value or a fee above 100. In `GET /api/system`, the label of the
   cancellation fee now says that it is a fee.
-- **`PUT /api/tour/scheduleticket/{id}`** gives `400` for negative values and for fewer tickets than are already sold.
+- **`PUT /api/tour/scheduleticket/{id}`** gives `400` for negative values, a price above 1,000,000,000 dong, an entry that is
+  `null`, and for fewer tickets than are already sold.
 - **Ratings** no longer change a booking to `Completed`; the settlement does.
 - **`GET /api/basket`**: `isTourScheduleAvailable` is `false` for tours that cannot be ordered because they are closed or
   because of their company. Deleted departures are left out. They used to make the whole request fail.

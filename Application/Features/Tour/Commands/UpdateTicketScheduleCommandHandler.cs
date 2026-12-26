@@ -2,6 +2,7 @@
 using Application.Contracts;
 using Application.Contracts.Persistence;
 using Application.Extensions;
+using Domain.Entities;
 using Domain.Enum;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -51,8 +52,14 @@ namespace Application.Features.Tour.Commands
             if (await _context.DenyTourAccessAsync<string>(_userContextService, request.TourId, cancellationToken) is { } denied)
                 return denied;
 
+            if (request.TicketKindUpdates.Any(x => x is null))
+                return ApiResponse<string>.Failure("A ticket kind update is missing");
+
             if (request.TicketKindUpdates.Any(x => x.NewNetCost < 0 || x.NewAvailableTicket < 0))
                 return ApiResponse<string>.Failure("Price and number of tickets must not be negative");
+
+            if (request.TicketKindUpdates.Any(x => x.NewNetCost > TicketType.MaxNetCost))
+                return ApiResponse<string>.Failure($"Price must be between 0 and {TicketType.MaxNetCost}");
 
             // Ép _context sang DbContext để sử dụng Entry
             var dbContext = _context as DbContext;

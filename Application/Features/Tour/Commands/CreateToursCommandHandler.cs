@@ -55,7 +55,10 @@ namespace Application.Features.Tour.Commands
         string? Include = null,
         string? Pickinfor = null,
         int? Capacity = null // cho các loại vé không có Capacity riêng, để trống thì dùng mặc định
-    ) : IRequest<ApiResponse<TourResponse>>;
+    ) : IRequest<ApiResponse<TourResponse>>
+    {
+        internal int CapacityOf(TicketToAdd ticket) => ticket.Capacity ?? Capacity ?? TourScheduleTicket.DefaultCapacity;
+    }
 
     public class CreateTourCommandValidator : AbstractValidator<CreateTourCommand>
     {
@@ -64,7 +67,26 @@ namespace Application.Features.Tour.Commands
             RuleFor(x => x.Capacity).MustBeValidCapacity();
             RuleFor(x => x.Tickets).NotEmpty().WithMessage("At least one ticket type is required.");
             RuleForEach(x => x.Tickets).NotNull().WithMessage("A ticket type is missing.")
-                .ChildRules(ticket => ticket.RuleFor(x => x.Capacity).MustBeValidCapacity());
+                .ChildRules(ticket =>
+                {
+                    ticket.RuleFor(x => x.Capacity).MustBeValidCapacity();
+                    ticket.RuleFor(x => x.DefaultNetCost).InclusiveBetween(0, TicketType.MaxNetCost)
+                        .WithMessage($"Price must be between 0 and {TicketType.MaxNetCost}.");
+                    ticket.RuleFor(x => x.TicketKind).Must(x => Enum.IsDefined((TicketKind)x))
+                        .WithMessage($"Ticket kind must be between 0 and {(int)Enum.GetValues<TicketKind>().Max()}.");
+                })
+                // More than the capacity could never be ordered
+                .Must((request, ticket) => ticket is null
+                    || (ticket.MinimumPurchaseQuantity >= 0 && ticket.MinimumPurchaseQuantity <= MaxMinimumQuantity(request, ticket)))
+                .WithMessage((request, ticket) =>
+                    $"Minimum purchase quantity must be between 0 and {MaxMinimumQuantity(request, ticket)}.");
+        }
+
+        /// <summary>An invalid capacity has its own message, so it does not limit the minimum.</summary>
+        private static int MaxMinimumQuantity(CreateTourCommand request, TicketToAdd ticket)
+        {
+            var capacity = request.CapacityOf(ticket);
+            return ScheduleCapacity.IsValid(capacity) ? capacity : TourScheduleTicket.MaxCapacity;
         }
     }
 
@@ -160,7 +182,7 @@ namespace Application.Features.Tour.Commands
                     var ticketKind = (TicketKind)ticket.TicketKind;
                     var ticketType = new TicketType(ticket.DefaultNetCost, ticket.MinimumPurchaseQuantity, ticketKind, tour.Id);
                     tour.Tickets.Add(ticketType);
-                    capacities[ticketType.Id] = ticket.Capacity ?? request.Capacity ?? TourScheduleTicket.DefaultCapacity;
+                    capacities[ticketType.Id] = request.CapacityOf(ticket);
                 }
             }
 
