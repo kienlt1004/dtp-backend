@@ -75,7 +75,8 @@ public class GetToursHandler(IDtpDbContext context, IUserContextService user) : 
                 Description = tour.Description,
                 AvgStar = tour.Ratings.Any() ? tour.Ratings.Average(rating => rating.Star) : 0,
                 TotalRating = tour.Ratings.Count(),
-                OnlyFromCost = tour.Tickets.Min(x => x.DefaultNetCost),
+                // An old tour can have no ticket types. The minimum is then NULL, and the whole list would fail
+                OnlyFromCost = tour.Tickets.Min(x => (decimal?)x.DefaultNetCost) ?? 0,
                 IsDeleted = tour.IsDeleted,
                 CreatedAt = VietnamTime.FromUtc(tour.CreatedAt),
                 // As in CompanyAccess.CanAccessCompany. Here and not later, so that OData cannot filter or sort by it either

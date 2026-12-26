@@ -62,7 +62,9 @@ namespace Application.Features.Tour.Commands
         public CreateTourCommandValidator()
         {
             RuleFor(x => x.Capacity).MustBeValidCapacity();
-            RuleForEach(x => x.Tickets).ChildRules(ticket => ticket.RuleFor(x => x.Capacity).MustBeValidCapacity());
+            RuleFor(x => x.Tickets).NotEmpty().WithMessage("At least one ticket type is required.");
+            RuleForEach(x => x.Tickets).NotNull().WithMessage("A ticket type is missing.")
+                .ChildRules(ticket => ticket.RuleFor(x => x.Capacity).MustBeValidCapacity());
         }
     }
 

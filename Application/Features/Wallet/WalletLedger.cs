@@ -33,13 +33,17 @@ public class WalletLedger(
         return transactionCode;
     }
 
-    /// <summary>The customer pays an order with the balance, and the money goes to the pool of the platform.</summary>
+    /// <summary>
+    /// The customer pays an order with the balance, and the money goes to the pool of the platform. Not from the pool
+    /// itself: nothing would come in, but the company would be paid for the order.
+    /// </summary>
     /// <returns>The code of the transaction in the wallet of the customer.</returns>
     public async Task<string> PayInAppAsync(string userId, decimal amount, string description,
         CancellationToken cancellationToken)
     {
         var poolId = await userRepository.GetPoolWalletIdAsync();
         var walletId = await GetWalletIdAsync(userId, cancellationToken);
+        EnsureNotPool(walletId, poolId, "pay an order");
         var wallets = await unitOfWork.LockWalletsAsync([poolId, walletId], cancellationToken);
 
         var transactionCode = wallets[walletId].PayInApp(wallets[poolId], amount, description);
@@ -112,11 +116,7 @@ public class WalletLedger(
     public async Task<Transaction> WithdrawAsync(string userId, decimal amount, CancellationToken cancellationToken)
     {
         var poolId = await userRepository.GetPoolWalletIdAsync();
-        if (await GetWalletIdAsync(userId, cancellationToken) == poolId)
-        {
-            throw new ForbiddenException(
-                "The money in the wallet of the platform belongs to customers and companies and can't be withdrawn.");
-        }
+        EnsureNotPool(await GetWalletIdAsync(userId, cancellationToken), poolId, "be withdrawn");
 
         var wallet = await LockAsync(userId, cancellationToken);
         var transaction = wallet.Withdraw(amount);
@@ -130,6 +130,15 @@ public class WalletLedger(
         var wallet = await LockAsync(userId, cancellationToken);
         wallet.RefundRequest(amount, description);
         await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static void EnsureNotPool(Guid walletId, Guid poolId, string action)
+    {
+        if (walletId == poolId)
+        {
+            throw new ForbiddenException(
+                $"The money in the wallet of the platform belongs to customers and companies and can't {action}.");
+        }
     }
 
     private async Task<WalletEntity> LockAsync(string userId, CancellationToken cancellationToken)

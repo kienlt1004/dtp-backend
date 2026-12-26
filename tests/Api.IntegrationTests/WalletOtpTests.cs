@@ -188,7 +188,7 @@ public class WalletOtpTests(ApiFixture fixture)
     [Fact]
     public async Task Money_of_the_platform_cannot_be_withdrawn()
     {
-        var pool = await GetPoolOwnerAsync();
+        var pool = await fixture.GetPoolOwnerAsync();
         using var client = await fixture.CreateAuthenticatedClientAsync(pool);
         await fixture.FundAsync(pool.Id, 50_000);
         await EnrolAgainAsync(client, pool.Id);
@@ -222,7 +222,7 @@ public class WalletOtpTests(ApiFixture fixture)
     [Fact]
     public async Task Earlier_withdrawal_from_the_platform_can_still_be_rejected()
     {
-        var pool = await GetPoolOwnerAsync();
+        var pool = await fixture.GetPoolOwnerAsync();
         await fixture.FundAsync(pool.Id, 50_000);
         var balance = await GetBalanceAsync(pool.Id);
         var id = Guid.Empty;
@@ -242,14 +242,6 @@ public class WalletOtpTests(ApiFixture fixture)
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(balance, await GetBalanceAsync(pool.Id));
-    }
-
-    private async Task<TestUser> GetPoolOwnerAsync()
-    {
-        await using var scope = fixture.CreateScope();
-        var poolId = await scope.ServiceProvider.GetRequiredService<IUserRepository>().GetPoolWalletIdAsync();
-        var owner = await fixture.ExecuteDbAsync(db => db.Users.AsNoTracking().SingleAsync(x => x.Wallet.Id == poolId));
-        return new TestUser(owner.Id, owner.UserName!, owner.Email!, fixture.AdminPassword, ApplicationRole.ADMIN, null);
     }
 
     /// <summary>For the shared account, which can have a key from another test.</summary>

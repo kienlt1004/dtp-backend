@@ -71,6 +71,7 @@ public class TourAccessTests(ApiFixture fixture)
             scheduleFrequency = "daily",
             img = Array.Empty<string>(),
             about = "About",
+            tickets = new[] { new { defaultNetCost = 1000, minimumPurchaseQuantity = 1, ticketKind = 0 } },
             companyId = Guid.NewGuid()
         };
 
@@ -81,6 +82,124 @@ public class TourAccessTests(ApiFixture fixture)
         Assert.Equal(HttpStatusCode.Forbidden, withoutCompany.StatusCode);
         var saved = await fixture.ExecuteDbAsync(db => db.Tours.Where(x => x.Title == command.title).ToListAsync());
         Assert.Equal(companyId, Assert.Single(saved).CompanyId);
+    }
+
+    [Theory]
+    [InlineData("", "At least one ticket type is required.")]
+    [InlineData(""", "tickets": null""", "At least one ticket type is required.")]
+    [InlineData(""", "tickets": []""", "At least one ticket type is required.")]
+    [InlineData(""", "tickets": [null]""", "A ticket type is missing.")]
+    [InlineData(""", "tickets": [{"defaultNetCost": 1000, "minimumPurchaseQuantity": 1, "ticketKind": 0}, null]""", "A ticket type is missing.")]
+    public async Task Tour_without_ticket_types_cannot_be_created(string tickets, string message)
+    {
+        using var client = (await fixture.CreateLoggedInUserAsync(ApplicationRole.MANAGER,
+            await fixture.CreateCompanyAsync())).Client;
+        var before = await fixture.GetDatabaseStateAsync();
+
+        using var response = await client.PostAsync("/api/tour", new StringContent(
+            $$"""{"title": "Refused", "openDay": "2030-01-01", "closeDay": "2030-01-02", "scheduleFrequency": "daily", "about": "About"{{tickets}}}""",
+            System.Text.Encoding.UTF8, "application/json"));
+
+        // Before the assertions, because such a tour breaks other tests
+        await fixture.ExecuteDbAsync(async db =>
+        {
+            db.Tours.RemoveRange(await db.Tours.Include(x => x.Tickets).Include(x => x.TourSchedules)
+                .Where(x => x.Title == "Refused" && !x.Tickets.Any()).ToListAsync());
+            await db.SaveChangesAsync();
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal([message], (await response.ReadJsonAsync()).GetProperty("error").EnumerateArray().Select(x => x.GetString()!));
+        Assert.Equal(before, await fixture.GetDatabaseStateAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Old_tour_without_ticket_types_breaks_nothing(bool hasSchedule)
+    {
+        var companyId = await fixture.CreateCompanyAsync();
+        var normal = await fixture.CreateTourAsync(companyId, price: 70_000);
+        using var tourist = (await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST)).Client;
+        using var manager = (await fixture.CreateLoggedInUserAsync(ApplicationRole.MANAGER, companyId)).Client;
+        using var admin = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+        var old = new Tour($"Old {Guid.NewGuid():N}", companyId, null, "Description", "CODE", "About", null, null);
+        var day = fixture.Clock.VietnamToday.AddDays(20);
+        if (hasSchedule) old.TourSchedules.Add(new TourSchedule(old.Id, day, day));
+        await fixture.ExecuteDbAsync(async db =>
+        {
+            db.Tours.Add(old);
+            await db.SaveChangesAsync();
+        });
+
+        try
+        {
+            var all = await GetAsync(tourist, "/api/tour");
+            Assert.Equal(0, Find(all, old.Id).GetProperty("onlyFromCost").GetDecimal());
+            Assert.Equal(70_000, Find(all, normal.TourId).GetProperty("onlyFromCost").GetDecimal());
+
+            var ofCompany = $"(id eq {old.Id} or id eq {normal.TourId})";
+            Assert.Equal([old.Id], await GetIdsAsync($"$filter={ofCompany} and onlyFromCost eq 0"));
+            Assert.Equal([normal.TourId], await GetIdsAsync($"$filter={ofCompany} and onlyFromCost gt 0"));
+            Assert.Equal([old.Id, normal.TourId], await GetIdsAsync($"$filter={ofCompany}&$orderby=onlyFromCost"));
+            Assert.Equal([old.Id], await GetIdsAsync($"$filter={ofCompany}&$orderby=onlyFromCost desc&$skip=1&$top=1&$count=true"));
+
+            var detail = (await GetAsync(tourist, $"/api/tour/{old.Id}")).GetProperty("tour");
+            Assert.Equal(0, detail.GetProperty("onlyFromCost").GetDecimal());
+            Assert.Equal(0, detail.GetProperty("ticketTypes").GetArrayLength());
+            Assert.Equal(70_000, (await GetAsync(tourist, $"/api/tour/{normal.TourId}")).GetProperty("tour").GetProperty("onlyFromCost").GetDecimal());
+
+            foreach (var url in new[]
+                     {
+                         "/api/tour/get", $"/api/tour/tourinfor/{old.Id}", $"/api/tour/tourdestination/{old.Id}",
+                         $"/api/tour/scheduleticket/{old.Id}", $"/api/tour/rating/{old.Id}", "/api/tour/filters",
+                         "/api/tour/search?sort=PriceAscending&pageSize=100", "/api/tour/search?sort=SoonestDeparture&pageSize=100"
+                     })
+            {
+                await GetAsync(tourist, url);
+            }
+
+            await GetAsync(manager, "/api/tour/operator/analys");
+            await GetAsync(manager, $"/api/order/tour/{old.Id}");
+            await GetAsync(admin, "/api/tour/admin/analys");
+            using var schedules = await tourist.GetAsync($"/api/tour/schedule/{old.Id}");
+            Assert.Equal(hasSchedule ? HttpStatusCode.OK : HttpStatusCode.NotFound, schedules.StatusCode);
+
+            Assert.Equal(HttpStatusCode.OK, await SendAsync(manager, "PUT", "tourinfor", old.Id));
+            Assert.Equal(HttpStatusCode.NotFound, await SendAsync(manager, "PUT", "scheduleticket", old.Id));
+            Assert.Equal(HttpStatusCode.OK, await SendAsync(manager, "POST", "addschedule", old.Id));
+            await GetAsync(tourist, "/api/tour");
+            Assert.Equal(HttpStatusCode.OK, await SendAsync(manager, "DELETE", "tourschedule", old.Id));
+            Assert.Equal(HttpStatusCode.OK, await SendAsync(manager, "PUT", "closetour", old.Id));
+            Assert.Equal(HttpStatusCode.OK, await SendAsync(manager, "PUT", "closetour", old.Id));
+        }
+        finally
+        {
+            await fixture.ExecuteDbAsync(async db =>
+            {
+                db.ImageUrls.RemoveRange(await db.ImageUrls.Where(x => x.RefId == old.Id).ToListAsync());
+                db.Tours.Remove(await db.Tours.Include(x => x.TourSchedules).SingleAsync(x => x.Id == old.Id));
+                await db.SaveChangesAsync();
+            });
+        }
+
+        async Task<List<Guid>> GetIdsAsync(string query)
+        {
+            var answer = await fixture.Queries.GetAsync(tourist, $"/api/tour?{query}");
+            Assert.True(answer.Response.IsSuccessStatusCode, answer.Body);
+            Assert.Single(answer.Queries);
+            using var json = JsonDocument.Parse(answer.Body);
+            return json.RootElement.EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        }
+
+        static JsonElement Find(JsonElement tours, Guid id) =>
+            Assert.Single(tours.EnumerateArray(), x => x.GetProperty("id").GetGuid() == id);
+
+        static async Task<JsonElement> GetAsync(HttpClient client, string url)
+        {
+            using var response = await client.GetAsync(url);
+            Assert.True(response.IsSuccessStatusCode, $"{url}: {await response.Content.ReadAsStringAsync()}");
+            return await response.ReadJsonAsync();
+        }
     }
 
     [Theory]

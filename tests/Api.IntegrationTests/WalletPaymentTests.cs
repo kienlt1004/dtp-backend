@@ -3,6 +3,7 @@ using Api.IntegrationTests.Infrastructure;
 using Application.Contracts.Job;
 using Application.Contracts.Persistence;
 using Application.Features.Payment;
+using Application.Features.Wallet;
 using Application.Messaging.Order;
 using Domain.Common;
 using Domain.Constants;
@@ -374,6 +375,86 @@ public class WalletPaymentTests(ApiFixture fixture)
 
         Assert.Equal(BookingStatus.Paid, (await fixture.GetBookingAsync(orderId)).Status);
         Assert.Equal(0, await fixture.GetBalanceAsync(user.Id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Platform_wallet_cannot_pay_an_order_but_its_owner_can_with_the_provider(bool hasLink)
+    {
+        var owner = await fixture.GetPoolOwnerAsync();
+        using var client = await fixture.CreateAuthenticatedClientAsync(owner);
+        await fixture.FundAsync(owner.Id, 200_000);
+        var orderId = await client.PlaceOrderAsync(await fixture.CreateTourAsync(await fixture.CreateCompanyAsync()));
+        if (hasLink) Assert.Equal(HttpStatusCode.OK, (await PayAsync(client, orderId, null, null)).Status);
+        var order = await fixture.GetBookingAsync(orderId);
+        var otp = await fixture.CreateOtpAsync(owner.Id);
+        var money = await MoneySnapshot.TakeAsync(fixture);
+        var balance = await GetPoolBalanceAsync();
+        var transactions = await CountTransactionsAsync();
+
+        var (status, body) = await PayAsync(client, orderId, otp);
+
+        Assert.Equal(HttpStatusCode.Forbidden, status);
+        Assert.Contains("belongs to customers and companies", body);
+        Assert.Equal((balance, transactions), (await GetPoolBalanceAsync(), await CountTransactionsAsync()));
+        Assert.Equal(order.Status, (await fixture.GetBookingAsync(orderId)).Status);
+        Assert.Equal(hasLink ? PaymentStatus.Pending : null, (await fixture.GetPaymentAsync(orderId))?.Status);
+        Assert.Equal(ScheduledState.StateName, GetJobState(order.CancellationJobId!));
+        Assert.DoesNotContain(order.RefCode, fixture.Payments.CancelledLinks);
+
+        // The money comes from outside, so the platform has more afterwards
+        if (!hasLink) Assert.Equal(HttpStatusCode.OK, (await PayAsync(client, orderId, null, null)).Status);
+        Assert.Equal(HttpStatusCode.OK, await fixture.SendWebhookAsync(order.RefCode, 100_000, Guid.NewGuid().ToString("N")));
+        Assert.Equal(BookingStatus.Paid, (await fixture.GetBookingAsync(orderId)).Status);
+        Assert.Equal((balance + 100_000, transactions + 2), (await GetPoolBalanceAsync(), await CountTransactionsAsync()));
+        await money.AssertBalancedAsync(fixture);
+
+        // The refund goes from the platform to its owner, which is the same wallet
+        await CancelOkAsync(client, orderId);
+        var payment = (await fixture.GetPaymentAsync(orderId))!;
+        Assert.Equal((PaymentStatus.Refunded, 100_000m), (payment.Status, payment.RefundedAmount));
+        Assert.Equal((balance + 100_000, transactions + 4), (await GetPoolBalanceAsync(), await CountTransactionsAsync()));
+        await money.AssertBalancedAsync(fixture);
+
+        Task<int> CountTransactionsAsync() => fixture.ExecuteDbAsync(db => db.Transactions.CountAsync(x => x.Wallet.UserId == owner.Id));
+    }
+
+    [Fact]
+    public async Task Platform_wallet_is_never_paid_out_to_itself()
+    {
+        await using var scope = fixture.CreateScope();
+        var services = scope.ServiceProvider;
+        var poolId = await services.GetRequiredService<IUserRepository>().GetPoolWalletIdAsync();
+        var money = await MoneySnapshot.TakeAsync(fixture);
+        var balance = await GetPoolBalanceAsync();
+
+        // As if its owner were the operator of the company
+        await Assert.ThrowsAsync<BadRequestException>(() => services.GetRequiredService<IUnitOfWork>().ExecuteAsync(() =>
+            services.GetRequiredService<WalletLedger>().PayOutAsync(poolId, 1, "Test", default)));
+
+        Assert.Equal(balance, await GetPoolBalanceAsync());
+        await money.AssertBalancedAsync(fixture);
+    }
+
+    [Fact]
+    public async Task Owner_of_the_platform_wallet_can_have_an_order_that_costs_nothing()
+    {
+        var owner = await fixture.GetPoolOwnerAsync();
+        using var client = await fixture.CreateAuthenticatedClientAsync(owner);
+        var voucher = new Voucher(1_000_000, 0, fixture.Clock.VietnamNow.AddDays(10), 1, "Test", fixture.Clock.GetUtcNow());
+        await fixture.ExecuteDbAsync(async db =>
+        {
+            db.Voucher.Add(voucher);
+            await db.SaveChangesAsync();
+        });
+        var orderId = await client.PlaceOrderAsync(await fixture.CreateTourAsync(await fixture.CreateCompanyAsync()), voucherCode: voucher.Code);
+        var balance = await GetPoolBalanceAsync();
+
+        Assert.Equal(HttpStatusCode.OK, (await PayAsync(client, orderId, await fixture.CreateOtpAsync(owner.Id))).Status);
+
+        Assert.Equal(BookingStatus.Paid, (await fixture.GetBookingAsync(orderId)).Status);
+        Assert.Equal(balance, await GetPoolBalanceAsync());
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Application.Contracts.Persistence;
 using Application.Features.Order.Commands;
+using Domain.Constants;
 using Domain.Entities;
 using Domain.Enum;
 using Infrastructure.Contexts;
@@ -99,6 +100,15 @@ public static class TestData
         using var response = await client.SendJsonAsync("POST", "/api/payment/callback", RecordingPaymentGateway.CreateWebhook(
             checksumKey ?? fixture.Settings["Environment:PayOS:ChecksumKey"], orderCode, amount, reference));
         return response.StatusCode;
+    }
+
+    /// <summary>The shared seeded account whose wallet is that of the platform.</summary>
+    public static async Task<TestUser> GetPoolOwnerAsync(this ApiFixture fixture)
+    {
+        await using var scope = fixture.CreateScope();
+        var poolId = await scope.ServiceProvider.GetRequiredService<IUserRepository>().GetPoolWalletIdAsync();
+        var owner = await fixture.ExecuteDbAsync(db => db.Users.AsNoTracking().SingleAsync(x => x.Wallet.Id == poolId));
+        return new TestUser(owner.Id, owner.UserName!, owner.Email!, fixture.AdminPassword, ApplicationRole.ADMIN, null);
     }
 
     /// <summary>Runs the action while the platform has no money.</summary>
