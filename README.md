@@ -274,8 +274,9 @@ A company registers without an account. An admin reviews it, and only the approv
 
 ## Bookings and money
 - **The platform wallet** is the wallet of the seeded account `dtpAdmin`. Payments go into it, refunds and payouts come out
-  of it. Its money belongs to customers and companies, so nobody can withdraw it, not even the owner of that account. Without
-  enough money, refunds are refused and payouts wait.
+  of it. Its money belongs to customers and companies, so nobody can withdraw it or pay an order with it, not even the
+  owner of that account. The owner can pay with PayOS, but a refund then stays in the platform wallet. Without enough
+  money, refunds are refused and payouts wait.
 - **Payment.** PayOS reports a transfer to `POST /api/payment/callback`. Each transfer is recorded once. If it does not match
   the price, or the order was cancelled or already paid, the amount goes to the wallet of the customer.
 - **Payment from the wallet.** `POST /api/payment` with `method` `0` moves the price from the wallet of the customer to the
@@ -565,6 +566,9 @@ A wrong password and an invalid refresh token still give `400`.
   the answer.
 - **`GET /api/destination`**: `$expand` and `$filter` no longer reach `tourDestinations`.
 - **`POST /api/tour`** accepts `null` for `img`, also for the `img` of a destination. It means the same as an empty list: no images.
+- **`POST /api/tour`** needs at least one entry in `tickets`. Without one, or with an entry that is `null`, it gives `400`.
+- **`GET /api/tour`** and **`GET /api/tour/{id}`**: `onlyFromCost` is `0` for an old tour without ticket types. Such a tour used
+  to make both fail, the list for everyone.
 - **`PUT /api/tour/tourinfor/{id}`** without `img` keeps the images of the tour. An empty list removes them.
 
 ### Wallet: deposit and payment
@@ -587,6 +591,8 @@ for a missing, wrong or used code and for a user without OTP, `429` after 5 wron
   - With the wallet the result is your `returnUrl` with `code=00` and `status=PAID`, and the order is already paid.
   - `400`: the order is older than one hour. `409`: not enough money, the tour has started, or the order was cancelled or
     paid with PayOS.
+  - `403`: the wallet is that of the platform. Nothing changes, and the order can still be paid with PayOS, also through a
+    link that is already open.
   - It also works when the order already has a PayOS link. Repeating it for an order that was paid from the wallet
     succeeds without taking money again.
 

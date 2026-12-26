@@ -54,9 +54,10 @@ public partial class Tour : AuditEntity
     /// <summary>Days between the first and the last day of the tour. Needs TourDestinations.</summary>
     public int DaysUntilEnd() => TourDestinations.Max(x => x.SortOrderByDate) ?? 0;
 
+    /// <summary>0 for an old tour without ticket types, as in GetTours.</summary>
     public decimal OnlyFromCost()
     {
-        return Tickets.Select(x => x.DefaultNetCost).Min();
+        return Tickets.Select(x => x.DefaultNetCost).DefaultIfEmpty().Min();
     }
 
 }
