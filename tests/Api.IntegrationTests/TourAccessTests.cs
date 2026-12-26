@@ -1,6 +1,8 @@
 using System.Net;
+using System.Text.Json;
 using Api.IntegrationTests.Infrastructure;
 using Domain.Constants;
+using Domain.DataModel;
 using Domain.Entities;
 using Domain.Enum;
 using Microsoft.EntityFrameworkCore;
@@ -79,6 +81,64 @@ public class TourAccessTests(ApiFixture fixture)
         Assert.Equal(HttpStatusCode.Forbidden, withoutCompany.StatusCode);
         var saved = await fixture.ExecuteDbAsync(db => db.Tours.Where(x => x.Title == command.title).ToListAsync());
         Assert.Equal(companyId, Assert.Single(saved).CompanyId);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task Tours_can_be_created_and_changed_with_and_without_images(int? count)
+    {
+        using var client = (await fixture.CreateLoggedInUserAsync(ApplicationRole.MANAGER,
+            await fixture.CreateCompanyAsync())).Client;
+        var images = count is null ? null : Enumerable.Range(0, count.Value).Select(x => $"https://media.test/{x}.png").ToArray();
+        var expected = (images ?? []).ToList();
+        var destinations = new[] { new { destinationId = SeededDestinationId, img = images } };
+        var day = fixture.Clock.VietnamToday.AddDays(10);
+
+        using var created = await client.SendJsonAsync("POST", "/api/tour", new
+        {
+            title = "Images", openDay = day, closeDay = day, scheduleFrequency = "daily", about = "About", img = images,
+            destinations, tickets = new[] { new { defaultNetCost = 1000, minimumPurchaseQuantity = 1, ticketKind = 0 } }
+        });
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        var id = (await created.ReadJsonAsync()).GetProperty("data").GetProperty("id").GetGuid();
+        await AssertImagesAsync(expected, expected);
+
+        // Images that are there before the change are replaced, but a tour keeps its own when the request names none
+        await fixture.ExecuteDbAsync(async db =>
+        {
+            db.ImageUrls.Add(new ImageUrl(id, "https://media.test/old.png"));
+            db.ImageUrls.Add(new ImageUrl(await db.TourDestinations.Where(x => x.TourId == id).Select(x => x.Id).SingleAsync(),
+                "https://media.test/old.png"));
+            await db.SaveChangesAsync();
+        });
+        using var updated = await client.SendJsonAsync("PUT", $"/api/tour/tourinfor/{id}", new { title = "Images", img = images });
+        Assert.True(updated.IsSuccessStatusCode, await updated.Content.ReadAsStringAsync());
+        using var moved = await client.SendJsonAsync("PUT", $"/api/tour/tourdestination/{id}", new { destinations });
+        Assert.True(moved.IsSuccessStatusCode, await moved.Content.ReadAsStringAsync());
+        await AssertImagesAsync(images is null ? ["https://media.test/old.png"] : expected, expected);
+
+        async Task AssertImagesAsync(List<string> ofTour, List<string> ofDestination)
+        {
+            var detail = await GetAsync($"/api/tour/{id}");
+            Assert.Equal(ofTour, Urls(detail.GetProperty("tour").GetProperty("imageUrls")));
+            Assert.Equal(ofDestination, Urls(Assert.Single(detail.GetProperty("tourDestinations").EnumerateArray()).GetProperty("imageUrls")));
+            Assert.Equal(ofTour, Urls((await GetAsync($"/api/tour/tourinfor/{id}")).GetProperty("data").GetProperty("img")));
+            Assert.Equal(ofDestination, Urls(Assert.Single((await GetAsync($"/api/tour/tourdestination/{id}"))
+                .GetProperty("data").EnumerateArray()).GetProperty("img")));
+            var thumbnail = Assert.Single((await GetAsync($"/api/tour?$filter=id eq {id}")).EnumerateArray()).GetProperty("thumbnailUrl").GetString();
+            Assert.Equal(ofTour.Count > 0, thumbnail is not null);
+        }
+
+        async Task<JsonElement> GetAsync(string url)
+        {
+            using var response = await client.GetAsync(url);
+            Assert.True(response.IsSuccessStatusCode, $"{url}: {await response.Content.ReadAsStringAsync()}");
+            return await response.ReadJsonAsync();
+        }
+
+        static IEnumerable<string?> Urls(JsonElement urls) => urls.EnumerateArray().Select(x => x.GetString()).Order();
     }
 
     [Fact]

@@ -38,6 +38,7 @@ public class DestinationController(DtpDbContext context) : BaseController
     // PUT: api/Destination/5
     // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
     [HttpPut("{id}")]
+    [Authorize(Policy = ApplicationConst.AdminPermission)]
     public async Task<IActionResult> PutDestination(Guid id, Destination destination)
     {
         var exitedDest = await context.Destinations.FirstOrDefaultAsync(x => x.Id == id);
@@ -59,8 +60,13 @@ public class DestinationController(DtpDbContext context) : BaseController
     // POST: api/Destination
     // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
     [HttpPost]
-    public async Task<ActionResult<Destination>> PostDestination(Destination destination)
+    public async Task<ActionResult<Destination>> PostDestination(Destination request)
     {
+        // Without the id and everything else that only the server sets
+        var destination = new Destination
+        {
+            Name = request.Name, Latitude = request.Latitude, Longitude = request.Longitude
+        };
         context.Destinations.Add(destination);
         await context.SaveChangesAsync();
 
@@ -69,6 +75,7 @@ public class DestinationController(DtpDbContext context) : BaseController
 
     // DELETE: api/Destination/5
     [HttpDelete("{id}")]
+    [Authorize(Policy = ApplicationConst.AdminPermission)]
     public async Task<IActionResult> DeleteDestination(Guid id)
     {
         var destination = await context.Destinations.FindAsync(id);

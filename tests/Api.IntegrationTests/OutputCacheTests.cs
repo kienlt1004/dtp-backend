@@ -31,6 +31,8 @@ public class OutputCacheTests(ApiFixture fixture)
         var tour = await fixture.CreateTourAsync(companyId, startsInDays: change == "rating" ? -10 : 30);
         var (destinationId, stopId) = await AddDestinationAsync(tour);
         using var admin = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+        // Sees the same as a visitor, but never from the cache. An admin also sees the commission
+        using var tourist = (await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST)).Client;
         using var visitor = fixture.CreateClient();
         string[] urls = [$"/api/tour?$filter=id eq {tour.TourId}", $"/api/tour/{tour.TourId}"];
         var before = new List<string>();
@@ -49,7 +51,7 @@ public class OutputCacheTests(ApiFixture fixture)
         {
             var answer = await fixture.Queries.GetAsync(visitor, url);
             Assert.NotEmpty(answer.Queries);
-            Assert.Equal(WithoutTraceId((await fixture.Queries.GetAsync(admin, url)).Body), WithoutTraceId(answer.Body));
+            Assert.Equal(WithoutTraceId((await fixture.Queries.GetAsync(tourist, url)).Body), WithoutTraceId(answer.Body));
             after.Add(answer.Body);
         }
 

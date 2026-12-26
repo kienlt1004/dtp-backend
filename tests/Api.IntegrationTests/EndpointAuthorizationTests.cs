@@ -38,6 +38,8 @@ public class EndpointAuthorizationTests(ApiFixture fixture)
         ["DELETE api/category/{id}"] = NotAdmin,
         ["DELETE api/company/{id:guid}"] = NotAdmin,
         ["PUT api/company/grant"] = NotAdmin,
+        ["PUT api/destination/{id}"] = NotAdmin,
+        ["DELETE api/destination/{id}"] = NotAdmin,
         ["PUT api/system"] = NotAdmin,
         ["POST api/voucher"] = NotAdmin,
         ["PUT api/voucher/{id}"] = NotAdmin,
@@ -49,8 +51,6 @@ public class EndpointAuthorizationTests(ApiFixture fixture)
         ["POST api/user"] = BelowOperator,
 
         ["POST api/destination"] = OnlyTourist,
-        ["PUT api/destination/{id}"] = OnlyTourist,
-        ["DELETE api/destination/{id}"] = OnlyTourist,
         ["POST api/tour"] = OnlyTourist,
         ["PUT api/tour/tourinfor/{id}"] = OnlyTourist,
         ["PUT api/tour/tourdestination/{id}"] = OnlyTourist,

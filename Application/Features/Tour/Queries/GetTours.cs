@@ -1,4 +1,5 @@
-﻿using Application.Contracts.Persistence;
+﻿using Application.Contracts;
+using Application.Contracts.Persistence;
 using Application.Dtos;
 using Application.Extensions;
 using Domain.Common;
@@ -22,7 +23,8 @@ public record TourTemplateResponse : AuditResponse
 
     public decimal OnlyFromCost { get; set; }
     
-    public double CommissionRate { get; set; } = Domain.Entities.Company.DefaultCommissionRate;
+    /// <summary>Null for everyone except admins and members of the company.</summary>
+    public double? CommissionRate { get; set; }
 
     public LocationFirstDestination? FirstDestination { get; set; }
 
@@ -44,10 +46,13 @@ public record TourScheduleResponse
 
 public record GetTours() : IRequest<IQueryable<TourTemplateResponse>>;
 
-public class GetToursHandler(IDtpDbContext context) : IRequestHandler<GetTours, IQueryable<TourTemplateResponse>>
+public class GetToursHandler(IDtpDbContext context, IUserContextService user) : IRequestHandler<GetTours, IQueryable<TourTemplateResponse>>
 {
     public Task<IQueryable<TourTemplateResponse>> Handle(GetTours request, CancellationToken cancellationToken)
     {
+        var isAdmin = user.IsAdminRole();
+        var companyId = user.GetCompanyId();
+
         // A tour can be opened again after its company was deleted. Without the company the whole list would fail
         var tours = context.Tours.IsDeleted(false)
             .Where(tour => !tour.Company.IsDeleted)
@@ -73,7 +78,10 @@ public class GetToursHandler(IDtpDbContext context) : IRequestHandler<GetTours, 
                 OnlyFromCost = tour.Tickets.Min(x => x.DefaultNetCost),
                 IsDeleted = tour.IsDeleted,
                 CreatedAt = VietnamTime.FromUtc(tour.CreatedAt),
-                CommissionRate = tour.Company.CommissionRate,
+                // As in CompanyAccess.CanAccessCompany. Here and not later, so that OData cannot filter or sort by it either
+                CommissionRate = isAdmin || (companyId != null && tour.CompanyId == companyId)
+                    ? tour.Company.CommissionRate
+                    : null,
                 TourScheduleResponses =
                     tour.TourSchedules.Select(schedule => new TourScheduleResponse
                     {

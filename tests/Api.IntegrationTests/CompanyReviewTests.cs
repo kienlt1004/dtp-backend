@@ -495,17 +495,28 @@ public class CompanyReviewTests(ApiFixture fixture) : IAsyncLifetime
         var company = await RegisterAsync();
         await RejectAsync(company);
         using var tourist = (await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST)).Client;
+        foreach (var client in new[] { _anonymous, tourist })
+        {
+            using var response = await client.GetAsync($"/api/company/{company.Id}");
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+
+        var rejected = await GetDetailsAsync(_admin);
+        Assert.Equal((2, "Reason"),
+            (rejected.GetProperty("status").GetInt32(), rejected.GetProperty("rejectionReason").GetString()));
+
+        Assert.Equal(HttpStatusCode.OK, await ReviewStatusAsync(company.Id, true));
         string[] fields = ["status", "rejectionReason", "reviewedAt", "reviewedBy"];
 
         foreach (var client in new[] { _anonymous, tourist })
         {
             var data = await GetDetailsAsync(client);
             Assert.All(fields, x => Assert.Equal(JsonValueKind.Null, data.GetProperty(x).ValueKind));
-            Assert.False(data.GetProperty("licensed").GetBoolean());
+            Assert.True(data.GetProperty("licensed").GetBoolean());
         }
 
         var full = await GetDetailsAsync(_admin);
-        Assert.Equal((2, "Reason"), (full.GetProperty("status").GetInt32(), full.GetProperty("rejectionReason").GetString()));
+        Assert.Equal((1, _adminId), (full.GetProperty("status").GetInt32(), full.GetProperty("reviewedBy").GetString()));
 
         async Task<JsonElement> GetDetailsAsync(HttpClient client)
         {

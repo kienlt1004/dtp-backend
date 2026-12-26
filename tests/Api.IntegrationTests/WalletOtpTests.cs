@@ -1,10 +1,12 @@
 using System.Net;
 using Api.IntegrationTests.Infrastructure;
+using Application.Contracts.Persistence;
 using Domain.Constants;
 using Domain.DataModel;
 using Domain.Entities;
 using Domain.Enum;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using OtpNet;
 
 namespace Api.IntegrationTests;
@@ -183,9 +185,84 @@ public class WalletOtpTests(ApiFixture fixture)
             db.ExternalTransaction.Where(x => x.Id == id).Select(x => x.Status).SingleAsync());
     }
 
-    private async Task<(TestUser User, HttpClient Client)> CreateEnrolledUserAsync()
+    [Fact]
+    public async Task Money_of_the_platform_cannot_be_withdrawn()
     {
-        var (user, client) = await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST);
+        var pool = await GetPoolOwnerAsync();
+        using var client = await fixture.CreateAuthenticatedClientAsync(pool);
+        await fixture.FundAsync(pool.Id, 50_000);
+        await EnrolAgainAsync(client, pool.Id);
+        var balance = await GetBalanceAsync(pool.Id);
+        var before = await CountAsync();
+
+        var refused = await WithdrawAsync(client, Code(await GetKeyAsync(pool.Id)));
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
+        Assert.Contains("belongs to customers and companies", refused.Body);
+        Assert.Equal(balance, await GetBalanceAsync(pool.Id));
+        Assert.Equal(before, await CountAsync());
+
+        Task<(int, int)> CountAsync() => fixture.ExecuteDbAsync(async db =>
+            (await db.ExternalTransaction.CountAsync(x => x.UserId == pool.Id),
+                await db.Transactions.CountAsync(x => x.Type == TransactionType.Withdraw && x.Wallet.UserId == pool.Id)));
+    }
+
+    [Theory]
+    [InlineData(ApplicationRole.ADMIN)]
+    [InlineData(ApplicationRole.OPERATOR)]
+    public async Task Other_admins_and_companies_can_withdraw(string role)
+    {
+        var (user, client) = await CreateEnrolledUserAsync(role);
+        using var _ = client;
+
+        Assert.Equal(HttpStatusCode.OK, (await WithdrawAsync(client, Code(await GetKeyAsync(user.Id)))).Status);
+        Assert.Equal(90_000, await GetBalanceAsync(user.Id));
+    }
+
+    [Fact]
+    public async Task Earlier_withdrawal_from_the_platform_can_still_be_rejected()
+    {
+        var pool = await GetPoolOwnerAsync();
+        await fixture.FundAsync(pool.Id, 50_000);
+        var balance = await GetBalanceAsync(pool.Id);
+        var id = Guid.Empty;
+        await fixture.ExecuteInTransactionAsync(async db =>
+        {
+            var owner = await db.Users.Include(x => x.Wallet).SingleAsync(x => x.Id == pool.Id);
+            var transaction = owner.Wallet.Withdraw(10_000);
+            var request = owner.RequestWithdraw(transaction.TransactionCode, transaction.Amount, "Before the rule", "Bank", "1", "Name");
+            db.ExternalTransaction.Add(request);
+            await db.SaveChangesAsync();
+            id = request.Id;
+        });
+        Assert.Equal(balance - 10_000, await GetBalanceAsync(pool.Id));
+        using var admin = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+
+        using var response = await admin.SendJsonAsync("POST", $"/api/wallet/external-transaction/{id}/reject", new { remark = "remark" });
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(balance, await GetBalanceAsync(pool.Id));
+    }
+
+    private async Task<TestUser> GetPoolOwnerAsync()
+    {
+        await using var scope = fixture.CreateScope();
+        var poolId = await scope.ServiceProvider.GetRequiredService<IUserRepository>().GetPoolWalletIdAsync();
+        var owner = await fixture.ExecuteDbAsync(db => db.Users.AsNoTracking().SingleAsync(x => x.Wallet.Id == poolId));
+        return new TestUser(owner.Id, owner.UserName!, owner.Email!, fixture.AdminPassword, ApplicationRole.ADMIN, null);
+    }
+
+    /// <summary>For the shared account, which can have a key from another test.</summary>
+    private async Task EnrolAgainAsync(HttpClient client, string userId)
+    {
+        await fixture.ExecuteDbAsync(db => db.Users.Where(x => x.Id == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.OtpKey, (string?)null)));
+        Assert.Equal(HttpStatusCode.OK, await EnrolAsync(client));
+    }
+
+    private async Task<(TestUser User, HttpClient Client)> CreateEnrolledUserAsync(string role = ApplicationRole.TOURIST)
+    {
+        var (user, client) = await fixture.CreateLoggedInUserAsync(role);
         Assert.Equal(HttpStatusCode.OK, await EnrolAsync(client));
         await fixture.ExecuteDbAsync(db => db.Wallets.Where(x => x.UserId == user.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Balance, 100_000)));

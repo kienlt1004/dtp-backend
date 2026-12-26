@@ -1,10 +1,13 @@
 using System.Net;
 using Api.IntegrationTests.Infrastructure;
 using Application.Common;
+using Application.Dtos;
+using Application.Features.Tour.Commands;
 using Domain.Common;
 using Domain.Constants;
 using Infrastructure.Common.Settings;
 using Infrastructure.Services;
+using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -23,11 +26,13 @@ public class HostHardeningTests(ApiFixture fixture)
     [Fact]
     public async Task Unexpected_error_does_not_reveal_internals()
     {
-        using var client = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
-        var tour = await fixture.CreateTourAsync(await fixture.CreateCompanyAsync());
+        using var admin = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+        await using var factory = new DtpWebApplicationFactory(fixture.Settings, services => services
+            .AddTransient<IRequestHandler<UpdateTourInforCommand, ApiResponse<TourResponse>>, FailingHandler>());
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        client.DefaultRequestHeaders.Authorization = admin.DefaultRequestHeaders.Authorization;
 
-        // Without images, which the handler does not expect
-        using var response = await client.SendJsonAsync("PUT", $"/api/tour/tourinfor/{tour.TourId}", new { title = "Tour" });
+        using var response = await client.SendJsonAsync("PUT", $"/api/tour/tourinfor/{Guid.NewGuid()}", new { title = "Tour" });
 
         var body = await response.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
@@ -38,6 +43,12 @@ public class HostHardeningTests(ApiFixture fixture)
         Assert.DoesNotContain("   at ", body);
         Assert.DoesNotContain("Application.", body);
         Assert.DoesNotContain("Object reference", body);
+    }
+
+    private class FailingHandler : IRequestHandler<UpdateTourInforCommand, ApiResponse<TourResponse>>
+    {
+        public Task<ApiResponse<TourResponse>> Handle(UpdateTourInforCommand request, CancellationToken cancellationToken) =>
+            throw new NullReferenceException();
     }
 
     [Fact]
