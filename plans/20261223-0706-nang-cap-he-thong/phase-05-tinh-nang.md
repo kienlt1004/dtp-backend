@@ -33,7 +33,7 @@ Hoàn thiện các tính năng dang dở và mở rộng tìm kiếm, thông bá
   - Xong khi: tổng khớp bảng `Settlement` và giao dịch ví.
 - [x] **5.5 Sức chứa theo lịch** (`feat/schedule-capacity`)
   - Thay số 100 viết cứng trong `CreateToursCommandHandler.cs`, `AddScheduleCommandHandler.cs`; mặc định 100 khi client cũ không gửi.
-- [ ] **5.6 Từ chối hồ sơ công ty** (`feat/company-review`)
+- [x] **5.6 Từ chối hồ sơ công ty** (`feat/company-review`)
   - `GrantLicense.cs`: lưu trạng thái và lý do, thông báo cho công ty, cho phép nộp lại.
 - [ ] **5.7 Cập nhật giỏ hàng** (`feat/basket-update`)
   - `PUT` trong `Api/Controllers/BasketController.cs` chưa làm gì: cập nhật số lượng, xóa khi bằng 0, báo mục hết chỗ hoặc đổi giá.

@@ -104,8 +104,8 @@ environment, where any website can.
 **Links in emails.** Clients send a `confirmUrl` that the link in an email leads to. `Environment__ConfirmUrl__AllowedOrigins`
 lists the allowed addresses, separated by commas, for example `https://app.example.com,dtpapp://confirm`. Scheme, host and
 port have to match exactly, the path is free. When it is empty, the CORS list is used. **A deployment must set one of the
-two: with both empty, registration, password reset, email change, user creation and company approval answer `400`.** Only
-the Development environment then accepts any website.
+two: with both empty, registration, password reset, email change, user creation and the review of companies answer `400`.**
+Only the Development environment then accepts any website.
 
 **Reverse proxy.** Behind a proxy or load balancer, set `Environment__TrustedProxies` to its IP addresses or CIDR ranges,
 separated by commas. **Without it all users share the address of the proxy, and so share one rate limit.**
@@ -121,6 +121,7 @@ example, `Environment__RateLimiting__Login__PermitLimit` and `Environment__RateL
 | `Password` | forget-password and reset-password together | 10 per 10 minutes |
 | `Refresh` | refresh | 60 per minute |
 | `CompanyRegistration` | `POST /api/company` | 5 per hour |
+| `CompanyResubmission` | `POST /api/company/resubmit` | 10 per hour |
 | `TourSearch` | `GET /api/tour/search` and `GET /api/tour/filters` together | 300 per minute |
 
 The counters are in memory, so with several API instances each one counts separately. Independently of this, an account is
@@ -192,6 +193,7 @@ docker run -p 8080:8080 --env-file .env \
 5. Point the liveness probe at `/health/live` and the readiness probe at `/health/ready`.
 6. Do not set `ASPNETCORE_ENVIRONMENT` to `Development`: it opens Swagger and shows internal errors.
 7. Tell the client teams about [API changes for clients](#api-changes-for-clients).
+8. Make sure that the email service handles [`CompanyRejected`](#messages). **Until then rejected companies are not told.**
 
 ## Operation
 
@@ -248,6 +250,28 @@ days. They are in the table `DataProtectionKeys`, so links stay valid after a re
 encrypted with a key made from `Environment__Outbox__EncryptionKey`. After changing that setting, the API creates new keys,
 and links that were sent before stop working.
 
+The link in a rejection email is different, because the company has no account yet. Its secret is random, and only the hash
+is stored, in `Companies`. A new `Environment__Outbox__EncryptionKey` does not matter for it.
+
+## Companies
+A company registers without an account. An admin reviews it, and only the approval creates the account of its operator.
+`Company.Status` is the only record of that. `licensed` in answers is calculated from it.
+
+| Status | Approve | Reject | Send the data again |
+|--------|---------|--------|---------------------|
+| `0` pending | approved | rejected | Not possible: there is no valid link |
+| `1` approved | `409` | `409` | Not possible |
+| `2` rejected | approved | stays rejected, with the new reason and a new link | pending |
+| Deleted or unknown | `404` | `404` | Not possible |
+
+- **An approval is final.** The company then has an account and maybe bookings. To end it, delete the company.
+- **The link** in the rejection email works once and for 14 days. A newer rejection, an approval and deleting the company
+  end it. When it was lost or has expired, reject the company again: that sends a new one.
+- After the company sent its data again, the last reason, time and admin stay visible for the next review. An approval
+  clears the reason. For companies that were licensed before the migration `CompanyReview`, time and admin are unknown.
+- Every review locks the company first, so two admins at the same time create one account and one message.
+- Each change of the status is logged with the ids of the admin and the company, never with the reason.
+
 ## Bookings and money
 - **The platform wallet** is the wallet of the seeded account `dtpAdmin`. Payments go into it, refunds and payouts come out
   of it. Do not withdraw from it by hand: without enough money, refunds are refused and payouts wait.
@@ -265,6 +289,9 @@ and links that were sent before stop working.
   and everything that sells, shows or limits seats uses it. The number is counted, never stored. Before deciding something
   with it, lock the tickets of the schedule.
 - **Unpaid orders** are cancelled after one hour and free their seats and voucher.
+- **Open tours.** Customers can only find and order tours that are not closed, of a company that is licensed and not deleted.
+  `OpenTours` is the only definition. When that changes after an order, no payment can be started any more and the order
+  expires. A transfer that still arrives counts, and paid bookings are refunded and settled as usual.
 - **Refunds.** A customer gets what the refund settings say. When the company or an admin closes a tour, deletes a schedule
   or deletes a company, customers get everything back. Paid bookings of a tour that already started are not cancelled then.
 - **Settlement.** Every night at 2:00 in Vietnam, each paid booking whose tour ended at least 4 days ago is settled: the oldest active
@@ -303,7 +330,12 @@ the rates or refund settings of today. Each figure has a record and a date that 
 - Refunds from before the migration `RefundRecords` have no record, so these bookings would count as `unsettled`.
 
 ## Messages
-Emails and similar work are done by other services, which get messages through RabbitMQ.
+Emails and similar work are done by other services, which get messages through RabbitMQ. This API sends no email itself.
+
+- **`CompanyRejected` is new, and the email service has to support it.** Its fields are `CompanyName`, `Email` (the receiver),
+  `Reason` (text of an admin: escape it in HTML), `ConfirmUrl` (the link to the form) and `ExpiresAt` (Vietnamese time).
+  **RabbitMQ drops messages that no service has subscribed to**, and here they count as sent. So without that support no email
+  is sent and nothing reports it.
 
 - A message is saved in the table `OutboxMessages` in the same transaction as the change it reports. It is sent right after
   the commit, and never after a rollback. While RabbitMQ is down, requests work normally and the messages wait.
@@ -367,7 +399,8 @@ Routes and response formats stayed the same.
 ### Tour search
 **`GET /api/tour/search`** (new) needs no login and finds only tours that can be booked now: the tour, its company and the
 departure are not deleted, the company is licensed, and the departure has not started and has enough free seats. Seats count
-as they do for an order. `GET /api/tour` is unchanged and still lists all tours. All parameters are optional and are
+as they do for an order. `GET /api/tour` still lists all tours, except those
+of deleted companies. All parameters are optional and are
 combined with "and":
 
 | Parameter | Meaning |
@@ -470,6 +503,23 @@ A wrong password and an invalid refresh token still give `400`.
 ### Companies
 - **`PUT /api/company`** accepts the unchanged name and email of the company, and now saves `address`.
 - `commissionRate` can be `0`. Admins have to send it.
+- **`PUT /api/company/grant`** with `accept: false` used to change nothing. Now it rejects the company, see
+  [Companies](#companies), and queues an email with the reason and a link.
+  - `reason` (new) is required for a rejection, with at most 500 characters. **A client that rejects without it gets `400`**,
+    and nothing changes. For an approval it is ignored.
+  - `confirmUrl` then has to be the page with the form for the corrected data, not the one that confirms an email address. The
+    link has `confirmationToken` added, as in the other emails.
+  - `data` is `true` for an approval and `false` for a rejection, as before.
+  - `409`: the company is already approved. A second approval used to give `400`.
+- **`POST /api/company/resubmit`** (new) needs no login. A rejected company sends `confirmationToken` from the link and all of
+  `name`, `email`, `phone`, `address` and `taxCode`, with the same rules as `POST /api/company`. It is then pending again.
+  - `400` with the message `This link is invalid or has expired` for every link that does not work, whatever the reason.
+    `400` with `Validation failed` and a list in `error` for wrong data. The link then still works.
+  - Other fields, such as `commissionRate`, are ignored. `429` for too many requests.
+- **`GET /api/company`** has the optional parameter `status`: `0` or `pending`, `1` or `approved`, `2` or `rejected`. It can be
+  combined with OData. Without it, the list has all companies as before.
+- The list and **`GET /api/company/{id}`** have the new fields `status`, `rejectionReason`, `reviewedAt` and `reviewedBy` (the id
+  of the admin). In `GET /api/company/{id}` they are `null` for everyone except admins and members of the company.
 
 ### Wallet: deposit and payment
 Both need a code of the authenticator in the `X-OTP` header, with the same answers as `POST /api/wallet/withdraw`: `400`
@@ -496,10 +546,12 @@ for a missing, wrong or used code and for a user without OTP, `429` after 5 wron
 
 ### Bookings and payments
 - **`POST /api/order`** answers `400` with a message for: no tickets, a quantity below 1 or below the minimum of the ticket
-  type, a ticket type that the schedule does not have, a closed tour, and a voucher that is unknown, expired or used up. Such
-  a voucher used to be ignored. An unknown schedule gives `404`, too few free seats give `409`.
+  type, a ticket type that the schedule does not have, a closed tour or one whose company is not licensed or was deleted, and
+  a voucher that is unknown, expired or used up. Such a voucher used to be ignored. An unknown schedule gives `404`, too few
+  free seats give `409`.
 - **`POST /api/payment`**
   - With PayOS it works once per order. A second call gives `409`, so keep the link until the order is paid or cancelled.
+  - `409` when the tour is closed or its company is not licensed or was deleted, also with the wallet.
   - `400` when PayOS does not create the link; the client may call it again. Also `400` when the order is older than one hour.
   - For an order that costs nothing, the result is your `returnUrl` with `code=00` and `status=PAID`. Open it like a PayOS
     link.
@@ -511,6 +563,8 @@ for a missing, wrong or used code and for a user without OTP, `429` after 5 wron
   cancellation fee now says that it is a fee.
 - **`PUT /api/tour/scheduleticket/{id}`** gives `400` for negative values and for fewer tickets than are already sold.
 - **Ratings** no longer change a booking to `Completed`; the settlement does.
+- **`GET /api/basket`**: `isTourScheduleAvailable` is `false` for tours that cannot be ordered because they are closed or
+  because of their company. Deleted departures are left out. They used to make the whole request fail.
 
 ### Security update
 
@@ -566,6 +620,14 @@ for a missing, wrong or used code and for a user without OTP, `429` after 5 wron
 |--------|---------|-------------|
 | `GET`  | `/api/users/profile` | Get user profile |
 | `PUT`  | `/api/users/profile` | Update user profile |
+
+### Companies
+| Method | Endpoint | Description |
+|--------|---------|-------------|
+| `POST` | `/api/company` | Register a company |
+| `GET`  | `/api/company` | All companies, or those with one status, for admins |
+| `PUT`  | `/api/company/grant` | Approve or reject a company |
+| `POST` | `/api/company/resubmit` | Correct the data of a rejected company |
 
 ### Tours
 | Method | Endpoint | Description |

@@ -45,6 +45,7 @@ public class WalletPayment(
             var now = clock.GetUtcNow();
             if (order.IsOverdue(now)) throw new BadRequestException("The time to pay this order is over");
             if (order.TourSchedule.IsStarted(now)) throw new ConflictException("Tour schedule is already started");
+            await context.EnsureTourIsOpenAsync(order, cancellationToken);
 
             await PayAsync(order, payment, cancellationToken);
             await context.SaveChangesAsync(cancellationToken);

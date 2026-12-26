@@ -22,6 +22,7 @@ public class EndpointAuthorizationTests(ApiFixture fixture)
         "POST api/authentication/forget-password",
         "POST api/authentication/reset-password",
         "POST api/company",
+        "POST api/company/resubmit",
         "POST api/payment/callback"
     ];
 

@@ -84,6 +84,7 @@ public class PaymentProcessorHandler(
         order.WaitingForPayment();
         if (order.IsOverdue(now)) throw new BadRequestException("The time to pay this order is over");
         if (order.TourSchedule.IsStarted(now)) throw new ConflictException("Tour schedule is already started");
+        await context.EnsureTourIsOpenAsync(order, cancellationToken);
 
         var amount = Money.RoundToDong(order.NetCost());
         if (amount > int.MaxValue) throw new BadRequestException("The order is too expensive for an online payment");

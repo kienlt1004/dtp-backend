@@ -237,8 +237,7 @@ public class SearchToursHandler(IDtpDbContext context, TimeProvider clock)
 
     private IQueryable<Domain.Entities.Tour> FindTours(SearchToursQuery request)
     {
-        var tours = context.Tours.AsNoTracking().IsDeleted(false)
-            .Where(tour => tour.Company.Licensed && !tour.Company.IsDeleted);
+        var tours = context.Tours.AsNoTracking().OpenForCustomers();
 
         if (request.CategoryIds is { Count: > 0 } categoryIds)
             tours = tours.Where(tour => tour.CategoryId != null && categoryIds.Contains(tour.CategoryId.Value));

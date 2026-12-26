@@ -13,7 +13,7 @@ public class DeleteCompanyCommandHandler(ICompanyRepository companyRepository,
 {
     public async Task<ApiResponse<bool>> Handle(DeleteCompanyCommand request, CancellationToken cancellationToken)
     {
-        var company = await companyRepository.GetCompanyAsync(request.Id);
+        var company = await companyRepository.LockCompanyAsync(request.Id, cancellationToken);
 
         if (company is null)
             return ApiResponse<bool>.Failure("Company not found", 404);

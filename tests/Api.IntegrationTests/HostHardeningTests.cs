@@ -98,6 +98,7 @@ public class HostHardeningTests(ApiFixture fixture)
             ["Environment:RateLimiting:Password:PermitLimit"] = "1",
             ["Environment:RateLimiting:Refresh:PermitLimit"] = "1",
             ["Environment:RateLimiting:CompanyRegistration:PermitLimit"] = "1",
+            ["Environment:RateLimiting:CompanyResubmission:PermitLimit"] = "1",
             ["Environment:RateLimiting:TourSearch:PermitLimit"] = "1",
             ["Environment:Cors:AllowedOrigins"] = "https://app.test/, https://admin.test",
             ["Environment:TrustedProxies"] = "10.0.0.1,10.1.0.0/16"
@@ -133,7 +134,7 @@ public class HostHardeningTests(ApiFixture fixture)
 
         foreach (var url in new[]
                  {
-                     "/api/authentication/register", "/api/authentication/refresh", "/api/company",
+                     "/api/authentication/register", "/api/authentication/refresh", "/api/company", "/api/company/resubmit",
                      "/api/authentication/forget-password"
                  })
         {

@@ -1,3 +1,5 @@
+using Domain.Enum;
+
 namespace Application.Features.Company.Queries;
 
 public record CompanyDto(
@@ -11,8 +13,13 @@ public record CompanyDto(
     int Staff,
     int TourCount,
     double CommissionRate,
-    bool IsDelete);
+    bool IsDelete,
+    CompanyStatus Status,
+    string? RejectionReason,
+    DateTime? ReviewedAt,
+    string? ReviewedBy);
 
+/// <summary>The status and the review are null for outsiders, because everyone can read a company.</summary>
 public record CompanyDetailDto(
     Guid Id,
     string Name,
@@ -23,7 +30,11 @@ public record CompanyDetailDto(
     bool Licensed,
     double CommissionRate,
     List<StaffDto> Staffs,
-    List<Tours> Tours);
+    List<Tours> Tours,
+    CompanyStatus? Status,
+    string? RejectionReason,
+    DateTime? ReviewedAt,
+    string? ReviewedBy);
 
 public record Tours(Guid Id, string Title);
 

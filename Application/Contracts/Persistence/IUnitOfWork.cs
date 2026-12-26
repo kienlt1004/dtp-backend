@@ -6,7 +6,7 @@ namespace Application.Contracts.Persistence;
 /// The transaction of the current request or job, and the row locks taken in it.
 /// <para>
 /// <b>Lock order.</b> Two requests that lock the same rows in a different order block each other, so everything locks in
-/// this order and skips what it does not need: schedule tickets, voucher, bookings, payments, external transactions,
+/// this order and skips what it does not need: companies, schedule tickets, voucher, bookings, payments, external transactions,
 /// deposits, wallets. Rows of one kind are locked in the order of their ids, which the methods below take care of.
 /// Wallets are only locked by <c>WalletLedger</c>.
 /// </para>
@@ -31,6 +31,9 @@ public interface IUnitOfWork
     /// Runs after the commit, and never after a rollback. A failure is only logged, because the change is already saved.
     /// </summary>
     void AfterCommit(Func<Task> action);
+
+    /// <summary>Also locks a deleted company.</summary>
+    Task LockCompanyAsync(Guid companyId, CancellationToken cancellationToken = default);
 
     Task LockScheduleTicketsAsync(IEnumerable<Guid> scheduleIds, CancellationToken cancellationToken = default);
 

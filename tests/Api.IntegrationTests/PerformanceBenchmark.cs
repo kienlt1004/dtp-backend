@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Api.IntegrationTests.Infrastructure;
+using Application.Contracts.Caching;
 using Domain.Constants;
 using Domain.Entities;
 using Infrastructure.Contexts;
@@ -221,7 +222,7 @@ public class PerformanceBenchmark(ApiFixture fixture)
     private async Task ForgetCompaniesAsync()
     {
         await using var scope = fixture.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<IDistributedCache>().RemoveAsync("GetAllCompanies");
+        await scope.ServiceProvider.GetRequiredService<IDistributedCache>().RemoveAsync(CacheNames.Companies);
     }
 
     /// <summary>The id of row n of a kind. <see cref="SqlId"/> is the same in SQL, so rows can refer to each other.</summary>
@@ -253,7 +254,7 @@ public class PerformanceBenchmark(ApiFixture fixture)
         [
             "CREATE TABLE `BenchmarkNumbers` (`n` INT PRIMARY KEY)",
             $"INSERT INTO `BenchmarkNumbers` SELECT 1 + a.d + 10 * b.d + 100 * c.d + 1000 * d.d + 10000 * e.d FROM {digits} a, {digits} b, {digits} c, {digits} d, (SELECT 0 d UNION ALL SELECT 1 UNION ALL SELECT 2) e",
-            $"INSERT INTO `Companies` (`Id`, `Name`, `Email`, `Phone`, `Address`, `TaxCode`, `CommissionRate`, `Licensed`, `IsDeleted`, `CreatedAt`) SELECT {SqlId("company", "n")}, CONCAT('Company ', n), CONCAT('company', n, '@example.test'), '0912345678', '1 Test Street', n, 10, 1, 0, UTC_TIMESTAMP() FROM `BenchmarkNumbers` WHERE n <= 30",
+            $"INSERT INTO `Companies` (`Id`, `Name`, `Email`, `Phone`, `Address`, `TaxCode`, `CommissionRate`, `Status`, `IsDeleted`, `CreatedAt`) SELECT {SqlId("company", "n")}, CONCAT('Company ', n), CONCAT('company', n, '@example.test'), '0912345678', '1 Test Street', n, 10, 1, 0, UTC_TIMESTAMP() FROM `BenchmarkNumbers` WHERE n <= 30",
             $"INSERT INTO `AspNetUsers` (`Id`, `UserName`, `NormalizedUserName`, `Email`, `NormalizedEmail`, `EmailConfirmed`, `PhoneNumber`, `PhoneNumberConfirmed`, `TwoFactorEnabled`, `LockoutEnabled`, `AccessFailedCount`, `Name`, `Address`, `IsActive`, `CompanyId`, `CreatedAt`) SELECT {SqlId("user", "n")}, CONCAT('bench', n), CONCAT('BENCH', n), CONCAT('bench', n, '@example.test'), CONCAT('BENCH', n, '@EXAMPLE.TEST'), 1, '0912345678', 0, 0, 1, 0, CONCAT('User ', n), '1 Test Street', 1, IF(n <= 300, {SqlId("company", "(1 + n % 30)")}, NULL), {created} FROM `BenchmarkNumbers` WHERE n <= 3000",
             "INSERT INTO `AspNetUserRoles` (`UserId`, `RoleId`) SELECT u.`Id`, r.`Id` FROM `BenchmarkNumbers` JOIN `AspNetUsers` u ON u.`NormalizedUserName` = CONCAT('BENCH', n) JOIN `AspNetRoles` r ON r.`Name` = IF(n <= 30, 'Operator', IF(n <= 300, 'Manager', 'Tourist')) WHERE n <= 3000",
             $"INSERT INTO `Wallets` (`Id`, `UserId`, `Balance`, `IsDeleted`, `CreatedAt`) SELECT {SqlId("wallet", "n")}, {SqlId("user", "n")}, 1000, 0, UTC_TIMESTAMP() FROM `BenchmarkNumbers` WHERE n <= 3000",

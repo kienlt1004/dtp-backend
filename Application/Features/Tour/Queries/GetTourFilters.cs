@@ -18,7 +18,7 @@ public class GetTourFiltersHandler(IDtpDbContext context)
 {
     public async Task<ApiResponse<TourFiltersResponse>> Handle(GetTourFiltersQuery request, CancellationToken cancellationToken)
     {
-        var tours = context.Tours.IsDeleted(false).Where(tour => tour.Company.Licensed && !tour.Company.IsDeleted);
+        var tours = context.Tours.OpenForCustomers();
 
         var destinations = await context.Destinations.IsDeleted(false)
             .Where(destination => tours.Any(tour => tour.TourDestinations.Any(x => x.DestinationId == destination.Id)))

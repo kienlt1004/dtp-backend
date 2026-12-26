@@ -2,6 +2,7 @@
 using Application.Contracts;
 using Application.Contracts.Job;
 using Application.Contracts.Persistence;
+using Application.Extensions;
 using Application.Features.Basket.Events;
 using Domain.Common;
 using Domain.Entities;
@@ -54,7 +55,9 @@ public class PlaceOrderCommandHandler(
         await unitOfWork.LockScheduleTicketsAsync([request.TourScheduleId], cancellationToken);
         var touSchedule = await repository.GetTourScheduleByIdAsync(request.TourScheduleId)
                           ?? throw new NotFoundException("Tour schedule not found");
-        if (touSchedule.Tour.IsDeleted) throw new BadRequestException("Tour is closed");
+        // A query of its own, because the answer contains the tour and must not get the company as well
+        if (!await context.Tours.OpenForCustomers().AnyAsync(x => x.Id == touSchedule.TourId, cancellationToken))
+            throw new BadRequestException(OpenTours.ClosedMessage);
 
         var now = clock.GetUtcNow();
         var booking = new TourBooking(userId, request.TourScheduleId, touSchedule,

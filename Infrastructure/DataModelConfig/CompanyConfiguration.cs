@@ -9,6 +9,10 @@ public class CompanyConfiguration : IEntityTypeConfiguration<Company>
     public void Configure(EntityTypeBuilder<Company> builder)
     {
         builder.HasQueryFilter(c => !c.IsDeleted);
+        builder.Property(c => c.RejectionReason).HasMaxLength(Company.MaxRejectionReasonLength);
+        builder.Property(c => c.ReviewedBy).HasMaxLength(255);
+        builder.Property(c => c.ResubmissionTokenHash).HasMaxLength(64);
+        builder.HasIndex(c => c.ResubmissionTokenHash).IsUnique();
         var now = new DateTime(2025, 5, 8, 21, 27, 52, 299, DateTimeKind.Local).AddTicks(7404);
         builder.HasData(new Company("Công ty Du lịch XYZ", "xyz@example.com", "0988999111", "123456789", "Hà Nội", 12)
             {
@@ -17,8 +21,7 @@ public class CompanyConfiguration : IEntityTypeConfiguration<Company>
                 CreatedBy = "System",
                 LastModified = now,
                 LastModifiedBy = "System",
-                IsDeleted = false,
-                Licensed = false
+                IsDeleted = false
             },
             new Company("Du lịch Sài Gòn Travel", "sgtravel@example.com", "0909222333", "987654321", "TP. Hồ Chí Minh",
                 15)
@@ -28,8 +31,7 @@ public class CompanyConfiguration : IEntityTypeConfiguration<Company>
                 CreatedBy = "System",
                 LastModified = now,
                 LastModifiedBy = "System",
-                IsDeleted = false,
-                Licensed = false
+                IsDeleted = false
             },
             new Company("Khám phá Việt Nam", "info@khamphavn.vn", "0912345678", "1122334455", "Đà Nẵng", 10)
             {
@@ -38,8 +40,7 @@ public class CompanyConfiguration : IEntityTypeConfiguration<Company>
                 CreatedBy = "System",
                 LastModified = now,
                 LastModifiedBy = "System",
-                IsDeleted = false,
-                Licensed = false
+                IsDeleted = false
             });
     }
 }
