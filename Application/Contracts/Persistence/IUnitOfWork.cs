@@ -7,7 +7,7 @@ namespace Application.Contracts.Persistence;
 /// <para>
 /// <b>Lock order.</b> Two requests that lock the same rows in a different order block each other, so everything locks in
 /// this order and skips what it does not need: companies, schedule tickets, voucher, bookings, payments, external transactions,
-/// deposits, wallets. Rows of one kind are locked in the order of their ids, which the methods below take care of.
+/// deposits, wallets, basket. Rows of one kind are locked in the order of their ids, which the methods below take care of.
 /// Wallets are only locked by <c>WalletLedger</c>.
 /// </para>
 /// <para>
@@ -49,4 +49,10 @@ public interface IUnitOfWork
 
     Task<IReadOnlyDictionary<Guid, Wallet>> LockWalletsAsync(IEnumerable<Guid> walletIds,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Everything that changes the items of a basket locks the basket first. Returns null for a user without one, for
+    /// example a seeded account, unless it should be created.
+    /// </summary>
+    Task<Basket?> LockBasketAsync(string userId, bool createMissing = false, CancellationToken cancellationToken = default);
 }

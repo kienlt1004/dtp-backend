@@ -7,21 +7,24 @@ public class Basket
     private readonly List<TourBasketItem> items = new();
     public IReadOnlyCollection<TourBasketItem> Items => items.AsReadOnly();
 
-    public void AddItem(Guid tourScheduleId, Guid ticketTypeId, int units = 1)
-    {
-        var existedItem = items.SingleOrDefault(x => x.TourScheduleId == tourScheduleId
-                                                     && x.TicketTypeId == ticketTypeId);
-        if (existedItem is not null)
-        {
-            existedItem.AddUnits(units, ticketTypeId);
-        }
-        else
-        {
-            if (units <= 0) throw new BadRequestException("Invalid units");
+    public TourBasketItem? FindItem(Guid tourScheduleId, Guid ticketTypeId) =>
+        items.SingleOrDefault(x => x.TourScheduleId == tourScheduleId && x.TicketTypeId == ticketTypeId);
 
-            items.Add(new TourBasketItem(tourScheduleId, ticketTypeId, units));
+    /// <param name="netCost">The current price, which the customer has seen when adding the item.</param>
+    public void AddItem(Guid tourScheduleId, Guid ticketTypeId, int units, decimal netCost)
+    {
+        var item = FindItem(tourScheduleId, ticketTypeId);
+        if (item is null)
+        {
+            item = new TourBasketItem(tourScheduleId, ticketTypeId, 0);
+            items.Add(item);
         }
+
+        item.AddUnits(units);
+        item.SeePrice(netCost);
     }
+
+    public void DeleteItem(TourBasketItem item) => items.Remove(item);
 
     public void DeleteItem(Guid tourScheduleId)
     {
