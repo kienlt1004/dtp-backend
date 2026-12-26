@@ -109,7 +109,7 @@ namespace Application.Features.Tour.Commands
 
             // Tạo Tour mới và gán Code
             var tour = new Domain.Entities.Tour(request.Title, companyId, request.Categoryid, request.Description, tourCode, request.About, request.Include, request.Pickinfor);
-            foreach ( var img in request.Img)
+            foreach (var img in request.Img ?? [])
             {
                 _context.ImageUrls.Add(new ImageUrl(tour.Id,img));
             }
@@ -128,7 +128,7 @@ namespace Application.Features.Tour.Commands
                         dest.SortOrderByDate
                     );
                     tour.TourDestinations.Add(tourDestination);
-                    foreach (var img in dest.Img)
+                    foreach (var img in dest.Img ?? [])
                     {
                         _context.ImageUrls.Add(new ImageUrl(tourDestination.Id, img));
                     }

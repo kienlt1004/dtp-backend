@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Serialization;
+﻿using System.Runtime.Serialization;
+using System.Text.Json.Serialization;
 
 namespace Domain.Entities;
 
@@ -10,6 +11,8 @@ public partial class Destination : AuditEntity
 
     public string Longitude { get; set; } = null!;
 
+    // The second one is for OData, which could otherwise reach tours and companies with $expand and $filter
     [JsonIgnore]
+    [IgnoreDataMember]
     public virtual ICollection<TourDestination> TourDestinations { get; set; } = new List<TourDestination>();
 }

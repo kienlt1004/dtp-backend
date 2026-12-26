@@ -19,16 +19,16 @@ public record CompanyDto(
     DateTime? ReviewedAt,
     string? ReviewedBy);
 
-/// <summary>The status and the review are null for outsiders, because everyone can read a company.</summary>
+/// <summary>Contact data, commission, status and review are null for outsiders, because everyone can read a company.</summary>
 public record CompanyDetailDto(
     Guid Id,
     string Name,
-    string Phone,
-    string Email,
-    string TaxCode,
+    string? Phone,
+    string? Email,
+    string? TaxCode,
     string Address,
     bool Licensed,
-    double CommissionRate,
+    double? CommissionRate,
     List<StaffDto> Staffs,
     List<Tours> Tours,
     CompanyStatus? Status,

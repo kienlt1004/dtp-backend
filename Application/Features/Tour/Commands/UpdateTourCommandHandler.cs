@@ -47,15 +47,18 @@ namespace Application.Features.Tour.Commands
 
             // Cập nhật thông tin của Tour
             tour.Update(request.Title, request.Category, request.Description,request.About,request.Include,request.Pickinfor);
-            // Xóa các ImageUrls cũ và thêm mới
-            var existingImageUrls = await _context.ImageUrls
-                .Where(i => i.RefId == tour.Id)
-                .ToListAsync(cancellationToken);
-            _context.ImageUrls.RemoveRange(existingImageUrls);
-            foreach (var img in request.img)
+            // Xóa các ImageUrls cũ và thêm mới. Không gửi img thì giữ nguyên ảnh cũ, gửi danh sách rỗng thì xóa hết
+            if (request.img is not null)
             {
-                // Thêm các ảnh mới vào ImageUrls
-                _context.ImageUrls.Add(new ImageUrl(tour.Id, img));
+                var existingImageUrls = await _context.ImageUrls
+                    .Where(i => i.RefId == tour.Id)
+                    .ToListAsync(cancellationToken);
+                _context.ImageUrls.RemoveRange(existingImageUrls);
+                foreach (var img in request.img)
+                {
+                    // Thêm các ảnh mới vào ImageUrls
+                    _context.ImageUrls.Add(new ImageUrl(tour.Id, img));
+                }
             }
             // Cập nhật lại vào DbContext
             _context.Tours.Update(tour);

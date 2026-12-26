@@ -108,8 +108,16 @@ public class WalletLedger(
         return transactionCode;
     }
 
+    /// <summary>Not from the pool: its money belongs to customers and companies.</summary>
     public async Task<Transaction> WithdrawAsync(string userId, decimal amount, CancellationToken cancellationToken)
     {
+        var poolId = await userRepository.GetPoolWalletIdAsync();
+        if (await GetWalletIdAsync(userId, cancellationToken) == poolId)
+        {
+            throw new ForbiddenException(
+                "The money in the wallet of the platform belongs to customers and companies and can't be withdrawn.");
+        }
+
         var wallet = await LockAsync(userId, cancellationToken);
         var transaction = wallet.Withdraw(amount);
         await context.SaveChangesAsync(cancellationToken);

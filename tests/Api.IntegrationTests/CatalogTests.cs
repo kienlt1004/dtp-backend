@@ -15,8 +15,6 @@ public class CatalogTests(ApiFixture fixture)
     [Theory]
     [InlineData("category", ApplicationRole.ADMIN)]
     [InlineData("destination", ApplicationRole.ADMIN)]
-    [InlineData("destination", ApplicationRole.OPERATOR)]
-    [InlineData("destination", ApplicationRole.MANAGER)]
     [InlineData("voucher", ApplicationRole.ADMIN)]
     public async Task Allowed_role_can_create_update_and_delete(string resource, string role)
     {

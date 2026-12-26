@@ -274,7 +274,8 @@ A company registers without an account. An admin reviews it, and only the approv
 
 ## Bookings and money
 - **The platform wallet** is the wallet of the seeded account `dtpAdmin`. Payments go into it, refunds and payouts come out
-  of it. Do not withdraw from it by hand: without enough money, refunds are refused and payouts wait.
+  of it. Its money belongs to customers and companies, so nobody can withdraw it, not even the owner of that account. Without
+  enough money, refunds are refused and payouts wait.
 - **Payment.** PayOS reports a transfer to `POST /api/payment/callback`. Each transfer is recorded once. If it does not match
   the price, or the order was cancelled or already paid, the amount goes to the wallet of the customer.
 - **Payment from the wallet.** `POST /api/payment` with `method` `0` moves the price from the wallet of the customer to the
@@ -553,6 +554,18 @@ A wrong password and an invalid refresh token still give `400`.
   combined with OData. Without it, the list has all companies as before.
 - The list and **`GET /api/company/{id}`** have the new fields `status`, `rejectionReason`, `reviewedAt` and `reviewedBy` (the id
   of the admin). In `GET /api/company/{id}` they are `null` for everyone except admins and members of the company.
+- **`GET /api/company/{id}`** shows less to everyone except admins and members of the company: `email`, `phone`, `taxCode` and
+  `commissionRate` are `null`, and a company that is not approved gives `404` like an unknown one.
+- **`GET /api/tour`**: `commissionRate` is `null` for the same people. A filter by it finds nothing for them.
+
+### Destinations and tours
+- **`PUT`** and **`DELETE /api/destination/{id}`** are only for admins, because all companies share the destinations. Operators
+  and managers get `403`. They can still read and add destinations.
+- **`POST /api/destination`** takes only `name`, `latitude` and `longitude`. The server always chooses the `id`, so use the one in
+  the answer.
+- **`GET /api/destination`**: `$expand` and `$filter` no longer reach `tourDestinations`.
+- **`POST /api/tour`** accepts `null` for `img`, also for the `img` of a destination. It means the same as an empty list: no images.
+- **`PUT /api/tour/tourinfor/{id}`** without `img` keeps the images of the tour. An empty list removes them.
 
 ### Wallet: deposit and payment
 Both need a code of the authenticator in the `X-OTP` header, with the same answers as `POST /api/wallet/withdraw`: `400`
@@ -590,7 +603,7 @@ for a missing, wrong or used code and for a user without OTP, `429` after 5 wron
     link.
 - **`PUT /api/payment/{id}`** gives `409` for a paid order. Cancel the order with `PUT /api/order/{id}` instead.
 - **`PUT /api/order/{id}`** gives `409`, and cancels nothing, when the refund cannot be paid at the moment.
-- **`POST /api/wallet/withdraw`** needs a whole amount in dong.
+- **`POST /api/wallet/withdraw`** needs a whole amount in dong. For the platform wallet it gives `403`, and nothing changes.
 - **`POST /api/wallet/external-transaction/{id}/accept`** and **`/reject`** give `409` when the withdrawal was already decided.
 - **`PUT /api/system`** gives `400` for a negative value or a fee above 100. In `GET /api/system`, the label of the
   cancellation fee now says that it is a fee.

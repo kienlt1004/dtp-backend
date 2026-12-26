@@ -1,8 +1,10 @@
 using System.Net;
+using System.Text.Json;
 using Api.IntegrationTests.Infrastructure;
 using Application.Messaging;
 using Domain.Constants;
 using Domain.Entities;
+using Domain.Enum;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.IntegrationTests;
@@ -126,6 +128,116 @@ public class CompanyTests(ApiFixture fixture)
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(visible ? 1 : 0, data.GetProperty("staffs").GetArrayLength());
             Assert.Equal(visible, data.ToString().Contains(staff.Email));
+        }
+    }
+
+    [Fact]
+    public async Task Contact_data_and_commission_are_hidden_from_outsiders()
+    {
+        var companyId = await fixture.CreateCompanyAsync();
+        var tour = await fixture.CreateTourAsync(companyId);
+        var company = await fixture.ExecuteDbAsync(db => db.Companies.AsNoTracking().SingleAsync(x => x.Id == companyId));
+        using var member = (await fixture.CreateLoggedInUserAsync(ApplicationRole.MANAGER, companyId)).Client;
+        using var admin = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+        using var stranger = (await fixture.CreateLoggedInUserAsync(ApplicationRole.OPERATOR,
+            await fixture.CreateCompanyAsync())).Client;
+        using var tourist = (await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST)).Client;
+        using var anonymous = fixture.CreateClient();
+        string[] hidden = ["email", "phone", "taxCode", "commissionRate"];
+
+        foreach (var client in new[] { member, admin })
+        {
+            var data = await GetDetailsAsync(client);
+            Assert.Equal((company.Email, company.Phone, company.TaxCode, company.CommissionRate),
+                (data.GetProperty("email").GetString(), data.GetProperty("phone").GetString(),
+                    data.GetProperty("taxCode").GetString(), data.GetProperty("commissionRate").GetDouble()));
+        }
+
+        foreach (var client in new[] { stranger, tourist, anonymous })
+        {
+            var data = await GetDetailsAsync(client);
+            Assert.All(hidden, x => Assert.Equal(JsonValueKind.Null, data.GetProperty(x).ValueKind));
+            Assert.Equal((company.Name, company.Address, true), (data.GetProperty("name").GetString(),
+                data.GetProperty("address").GetString(), data.GetProperty("licensed").GetBoolean()));
+            Assert.Equal(tour.TourId, Assert.Single(data.GetProperty("tours").EnumerateArray()).GetProperty("id").GetGuid());
+        }
+
+        async Task<JsonElement> GetDetailsAsync(HttpClient client)
+        {
+            using var response = await client.GetAsync($"/api/company/{companyId}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.ReadJsonAsync()).GetProperty("data");
+        }
+    }
+
+    [Theory]
+    [InlineData(CompanyStatus.Pending)]
+    [InlineData(CompanyStatus.Rejected)]
+    public async Task Company_that_is_not_approved_looks_unknown_to_outsiders(CompanyStatus status)
+    {
+        var companyId = await fixture.CreateCompanyAsync();
+        await fixture.ExecuteDbAsync(db => db.Companies.Where(x => x.Id == companyId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, status)));
+        using var member = (await fixture.CreateLoggedInUserAsync(ApplicationRole.OPERATOR, companyId)).Client;
+        using var admin = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+        using var stranger = (await fixture.CreateLoggedInUserAsync(ApplicationRole.OPERATOR,
+            await fixture.CreateCompanyAsync())).Client;
+        using var tourist = (await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST)).Client;
+        using var anonymous = fixture.CreateClient();
+
+        foreach (var client in new[] { stranger, tourist, anonymous })
+        {
+            var hidden = await GetAsync(client, companyId);
+            Assert.Equal(HttpStatusCode.NotFound, hidden.Status);
+            Assert.Equal(await GetAsync(client, Guid.NewGuid()), hidden);
+        }
+
+        foreach (var client in new[] { member, admin })
+        {
+            var visible = await GetAsync(client, companyId);
+            Assert.Equal(HttpStatusCode.OK, visible.Status);
+            Assert.Contains("0912345678", visible.Body);
+        }
+
+        static async Task<(HttpStatusCode Status, string Body)> GetAsync(HttpClient client, Guid id)
+        {
+            using var response = await client.GetAsync($"/api/company/{id}");
+            return (response.StatusCode, await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Fact]
+    public async Task Tour_list_shows_the_commission_only_to_the_company_and_admins()
+    {
+        var companyId = await fixture.CreateCompanyAsync();
+        var tour = await fixture.CreateTourAsync(companyId);
+        using var member = (await fixture.CreateLoggedInUserAsync(ApplicationRole.MANAGER, companyId)).Client;
+        using var admin = (await fixture.CreateLoggedInUserAsync(ApplicationRole.ADMIN)).Client;
+        using var stranger = (await fixture.CreateLoggedInUserAsync(ApplicationRole.OPERATOR,
+            await fixture.CreateCompanyAsync())).Client;
+        using var tourist = (await fixture.CreateLoggedInUserAsync(ApplicationRole.TOURIST)).Client;
+        using var anonymous = fixture.CreateClient();
+        var url = $"/api/tour?$filter=id eq {tour.TourId}";
+
+        // The anonymous client comes last and twice, so that an answer for insiders in the cache would show
+        foreach (var (client, visible) in new[]
+                 {
+                     (member, true), (admin, true), (stranger, false), (tourist, false), (anonymous, false), (anonymous, false)
+                 })
+        {
+            var rate = Assert.Single(await GetToursAsync(client, url)).GetProperty("commissionRate");
+            Assert.Equal(visible ? JsonValueKind.Number : JsonValueKind.Null, rate.ValueKind);
+            if (visible) Assert.Equal(10, rate.GetDouble());
+
+            // Nor can it be guessed with a filter
+            Assert.Equal(visible ? 1 : 0, (await GetToursAsync(client, url + " and commissionRate gt 1")).Count);
+        }
+
+        static async Task<List<JsonElement>> GetToursAsync(HttpClient client, string url)
+        {
+            using var response = await client.GetAsync(url);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.ReadJsonAsync()).EnumerateArray().ToList();
         }
     }
 

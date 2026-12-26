@@ -30,13 +30,14 @@ public class GetCompanyQueryHandler : IRequestHandler<GetCompanyQuery, ApiRespon
     {
         var result = await _companyRepository.GetCompanyAsync(request.Id);
 
-        if (result == null)
+        // The endpoint is public, but everything about the staff, the contact, the money and the review is only for admins
+        // and members of the company. For others, a company that is not approved does not exist
+        var isInsider = _userContextService.CanAccessCompany(result?.Id);
+        if (result == null || (!isInsider && !result.Licensed))
         {
             return ApiResponse<CompanyDetailDto>.Failure("Company not found", 404);
         }
 
-        // The endpoint is public, but staff details and the review are only for admins and members of the company
-        var isInsider = _userContextService.CanAccessCompany(result.Id);
         if (!isInsider)
         {
             result.Staffs.Clear();
